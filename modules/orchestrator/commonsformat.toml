@@ -1,0 +1,24 @@
+commonsformat = "0.1"
+name = "commonsformat-orchestrator"
+version = "0.1.0"
+description = """
+Orchestrates the generation-verification loop for Commons Format \
+implementations. Takes a merged spec, invokes a code generator, \
+runs the eval suite against the candidate, and iterates with refined \
+prompts until conformance is achieved or budget is exhausted. \
+Renamed from commonsformat-generator-harness in v0.1.2 to reflect its \
+expanded role owning the iteration loop."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-format"
+version = "^0.1.2"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-eval-runner"
+version = "^0.1.1"

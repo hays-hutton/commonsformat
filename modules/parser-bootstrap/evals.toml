@@ -1,0 +1,174 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-parser-bootstrap"
+target_version = "^0.1.0"
+
+# Bootstrap parser eval suite. Deliberately minimal — verifies that
+# the bootstrap parser can read the four bootstrap-relevant modules
+# (format-spec, parser, runner, resolver) and produce the logical
+# contents required for the next bootstrap step.
+#
+# No adversarial cases — D0 deployment only. Adversarial coverage is
+# the production parser's responsibility.
+
+# -----------------------------------------------------------------------------
+# Read the format-spec module
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "loads-format-spec-module"
+description = "The bootstrap parser loads the format-spec module successfully"
+category = "interface"
+input = { module_path = "fixture://commonsformat-format" }
+expect = { loaded = true, has_fields = ["metadata", "prose", "evals", "path"] }
+
+[[cases]]
+name = "format-spec-metadata-accessible"
+description = "After loading format-spec, its metadata fields are accessible"
+category = "interface"
+input = { module_path = "fixture://commonsformat-format" }
+expect = { metadata_name = "commonsformat-format", metadata_version_present = true }
+
+[[cases]]
+name = "format-spec-prose-loaded"
+description = "After loading format-spec, its prose content is accessible"
+category = "interface"
+input = { module_path = "fixture://commonsformat-format" }
+expect = { prose_present = true, prose_includes_section = "Module Structure" }
+
+[[cases]]
+name = "format-spec-evals-loaded"
+description = "After loading format-spec, its eval suite is accessible"
+category = "interface"
+input = { module_path = "fixture://commonsformat-format" }
+expect = { evals_present = true, has_at_least_n_cases = 10 }
+
+# -----------------------------------------------------------------------------
+# Read the production parser spec module
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "loads-parser-spec-module"
+description = "The bootstrap parser loads the production parser spec module"
+category = "interface"
+input = { module_path = "fixture://commonsformat-parser" }
+expect = { loaded = true, metadata_name = "commonsformat-parser" }
+
+[[cases]]
+name = "parser-spec-depends-on-format"
+description = "Loaded parser spec module shows its dependency on format-spec"
+category = "interface"
+input = { module_path = "fixture://commonsformat-parser" }
+expect = { depends_on_includes = "commonsformat-format" }
+
+# -----------------------------------------------------------------------------
+# Read the eval runner spec module
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "loads-runner-spec-module"
+description = "The bootstrap parser loads the eval runner spec module"
+category = "interface"
+input = { module_path = "fixture://commonsformat-eval-runner" }
+expect = { loaded = true, metadata_name = "commonsformat-eval-runner" }
+
+# -----------------------------------------------------------------------------
+# Read the resolver spec module
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "loads-resolver-spec-module"
+description = "The bootstrap parser loads the resolver spec module"
+category = "interface"
+input = { module_path = "fixture://commonsformat-resolver" }
+expect = { loaded = true, metadata_name = "commonsformat-resolver" }
+
+# -----------------------------------------------------------------------------
+# Tagged section extraction (the parts the bootstrap modules actually use)
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "extracts-intent-tag"
+description = "The bootstrap parser extracts <intent> tagged sections"
+category = "functional"
+input = { source = "<intent>\nDo a thing.\n</intent>\n" }
+expect = { tags_extracted = { intent = "Do a thing." } }
+
+[[cases]]
+name = "extracts-constraints-tag"
+description = "The bootstrap parser extracts <constraints> tagged sections"
+category = "functional"
+input = { source = "<constraints>\n- a-thing: a description\n</constraints>\n" }
+expect = { tag_present = "constraints" }
+
+[[cases]]
+name = "extracts-multiple-tags"
+description = "The bootstrap parser extracts multiple distinct tags from one document"
+category = "functional"
+input = { source = "<intent>\nA\n</intent>\n\n<constraints>\n- x: y\n</constraints>\n" }
+expect = { tags_extracted_count = 2 }
+
+# -----------------------------------------------------------------------------
+# TOML subset — the constructs that actually appear in bootstrap modules
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "parses-string-key-value"
+description = "Parse a string key-value pair"
+category = "functional"
+input = { source = "name = \"foo\"" }
+expect = { parsed = { name = "foo" } }
+
+[[cases]]
+name = "parses-table-header"
+description = "Parse a table header with following key-value pairs"
+category = "functional"
+input = { source = "[meta]\nname = \"foo\"" }
+expect = { parsed = { meta = { name = "foo" } } }
+
+[[cases]]
+name = "parses-array-of-tables"
+description = "Parse an array-of-tables for [[depends_on]] declarations"
+category = "functional"
+input = { source = "[[depends_on]]\nspec = \"a\"\n[[depends_on]]\nspec = \"b\"" }
+expect = { parsed = { depends_on = [{ spec = "a" }, { spec = "b" }] } }
+
+[[cases]]
+name = "parses-inline-table"
+description = "Parse inline tables for author entries"
+category = "functional"
+input = { source = "authors = [{ name = \"Jane\" }]" }
+expect = { parsed = { authors = [{ name = "Jane" }] } }
+
+[[cases]]
+name = "parses-multiline-string"
+description = "Parse a basic string spanning logical content (escapes within a string)"
+category = "functional"
+input = { source = "description = \"line one\\nline two\"" }
+expect = { parsed = { description = "line one\nline two" } }
+
+# -----------------------------------------------------------------------------
+# Required rejections — only what the bootstrap parser must actively reject
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "rejects-missing-required-files"
+description = "A directory without commonsformat.toml is rejected"
+category = "input-validation"
+input = { module_path = "fixture://no-commonsformat-toml" }
+expect = { rejects = true }
+
+[[cases]]
+name = "rejects-non-utf8"
+description = "Files containing non-UTF-8 bytes are rejected"
+category = "input-validation"
+input = { encoding = "latin-1" }
+expect = { rejects = true }
+
+# -----------------------------------------------------------------------------
+# Properties
+# -----------------------------------------------------------------------------
+
+[properties]
+deployment_tier = "D0"
+intended_for_bootstrap_only = true
+retired_after_production_parser_available = true

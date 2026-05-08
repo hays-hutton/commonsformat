@@ -1,0 +1,21 @@
+commonsformat = "0.1"
+name = "commonsformat-eval-runner"
+version = "0.1.1"
+description = """
+A runner for Commons Format eval suites. Takes a parsed eval suite and an \
+implementation under test, executes each case against the implementation, \
+and reports the results."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-format"
+version = "^0.1.2"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-parser"
+version = "^0.1.1"

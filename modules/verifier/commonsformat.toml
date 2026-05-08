@@ -1,0 +1,19 @@
+commonsformat = "0.1"
+name = "commonsformat-verifier"
+version = "0.1.1"
+description = """
+Deployment-tier verification for Commons Format implementations. Takes a \
+candidate implementation, the merged spec it was generated against, \
+the eval results from running the spec's eval suite, and a declared \
+deployment tier — and confirms whether the implementation meets the \
+tier's requirements per format-spec §11."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-format"
+version = "^0.1.2"

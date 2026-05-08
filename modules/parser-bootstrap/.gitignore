@@ -1,0 +1,6 @@
+# Bootstrap-time fixtures populated by Stage 1.0 of the bootstrap
+# procedure (commonsformat-bootstrap/commonsformat.md §"Stage 1.0").
+# Not committed: these are sibling-module copies + a synthetic
+# negative case, regenerated at each bootstrap run from the live
+# canonical sibling modules.
+fixtures/

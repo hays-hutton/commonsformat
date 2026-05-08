@@ -1,0 +1,5 @@
+# Bootstrap-time fixtures populated by Stage 5.0 of the bootstrap
+# procedure (commonsformat-bootstrap/commonsformat.md §"Stage 5.0").
+# Synthetic test data authored against the implementation surface;
+# not committed because each consumer's bootstrap may amend them.
+fixtures/

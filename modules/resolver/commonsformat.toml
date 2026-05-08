@@ -1,0 +1,21 @@
+commonsformat = "0.1"
+name = "commonsformat-resolver"
+version = "0.1.2"
+description = """
+A resolver for Commons Format module dependencies. Takes a root module and \
+produces a merged virtual spec by walking the dependency graph and \
+applying the merge algorithm defined by the format."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-format"
+version = "^0.1.2"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-parser"
+version = "^0.1.1"

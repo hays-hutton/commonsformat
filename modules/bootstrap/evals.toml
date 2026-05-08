@@ -1,0 +1,266 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-bootstrap"
+target_version = "^0.1.0"
+
+# This eval suite verifies the END STATE of a successful bootstrap.
+# A consumer who has completed the procedure runs these cases as a
+# final acceptance check. The cases verify that the toolchain
+# components exist, conform to their specs, and compose correctly.
+
+# -----------------------------------------------------------------------------
+# Existence — every required tool is present
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "parser-implementation-exists"
+description = "After bootstrap, a parser implementation exists in the target language"
+category = "interface"
+input = { post_bootstrap_state = true }
+expect = { tool_present = "parser" }
+
+[[cases]]
+name = "eval-runner-implementation-exists"
+description = "After bootstrap, an eval runner implementation exists"
+category = "interface"
+input = { post_bootstrap_state = true }
+expect = { tool_present = "eval-runner" }
+
+[[cases]]
+name = "resolver-implementation-exists"
+description = "After bootstrap, a resolver implementation exists"
+category = "interface"
+input = { post_bootstrap_state = true }
+expect = { tool_present = "resolver" }
+
+[[cases]]
+name = "fetcher-implementation-exists"
+description = "After bootstrap, a fetcher implementation exists"
+category = "interface"
+input = { post_bootstrap_state = true }
+expect = { tool_present = "fetcher" }
+
+[[cases]]
+name = "lockfile-tool-exists"
+description = "After bootstrap, a lockfile tool implementation exists"
+category = "interface"
+input = { post_bootstrap_state = true }
+expect = { tool_present = "lockfile" }
+
+[[cases]]
+name = "orchestrator-implementation-exists"
+description = "After bootstrap, an orchestrator implementation exists"
+category = "interface"
+input = { post_bootstrap_state = true }
+expect = { tool_present = "orchestrator" }
+
+[[cases]]
+name = "verifier-exists"
+description = "After bootstrap, a verifier implementation exists"
+category = "interface"
+input = { post_bootstrap_state = true }
+expect = { tool_present = "verifier" }
+
+# -----------------------------------------------------------------------------
+# Conformance — each tool passes its respective eval suite
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "parser-passes-its-eval-suite"
+description = "The bootstrapped parser passes the commonsformat-parser eval suite"
+category = "functional"
+input = { run_eval_suite_against = "parser" }
+expect = { eval_results = { all_pass = true } }
+
+[[cases]]
+name = "eval-runner-passes-its-eval-suite"
+description = "The bootstrapped eval runner passes the commonsformat-eval-runner eval suite"
+category = "functional"
+input = { run_eval_suite_against = "eval-runner" }
+expect = { eval_results = { all_pass = true } }
+
+[[cases]]
+name = "resolver-passes-its-eval-suite"
+description = "The bootstrapped resolver passes the commonsformat-resolver eval suite"
+category = "functional"
+input = { run_eval_suite_against = "resolver" }
+expect = { eval_results = { all_pass = true } }
+
+[[cases]]
+name = "fetcher-passes-its-eval-suite"
+description = "The bootstrapped fetcher passes the commonsformat-fetcher eval suite"
+category = "functional"
+input = { run_eval_suite_against = "fetcher" }
+expect = { eval_results = { all_pass = true } }
+
+[[cases]]
+name = "lockfile-passes-its-eval-suite"
+description = "The bootstrapped lockfile tool passes the commonsformat-lockfile eval suite"
+category = "functional"
+input = { run_eval_suite_against = "lockfile" }
+expect = { eval_results = { all_pass = true } }
+
+[[cases]]
+name = "orchestrator-passes-its-eval-suite"
+description = "The bootstrapped orchestrator passes the commonsformat-orchestrator eval suite"
+category = "functional"
+input = { run_eval_suite_against = "orchestrator" }
+expect = { eval_results = { all_pass = true } }
+
+[[cases]]
+name = "verifier-passes-its-eval-suite"
+description = "The bootstrapped verifier passes the commonsformat-verifier eval suite"
+category = "functional"
+input = { run_eval_suite_against = "verifier" }
+expect = { eval_results = { all_pass = true } }
+
+# -----------------------------------------------------------------------------
+# Composition — tools work together correctly
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "parser-resolver-compose"
+description = "The parser's output feeds correctly into the resolver"
+category = "interface"
+input = { use = ["parser", "resolver"], graph = "fixture://simple-deps" }
+expect = { merge_succeeds = true }
+
+[[cases]]
+name = "fetcher-parser-compose"
+description = "The fetcher's output feeds correctly into the parser"
+category = "interface"
+input = { use = ["fetcher", "parser"], url = "fixture://known-module@v1.0" }
+expect = { module_loaded = true }
+
+[[cases]]
+name = "resolver-runner-compose"
+description = "The resolver's merged spec produces an eval suite the runner can execute"
+category = "interface"
+input = { use = ["resolver", "eval-runner"] }
+expect = { runner_executes_merged_evals = true }
+
+[[cases]]
+name = "orchestrator-runner-compose"
+description = "The orchestrator's iteration loop drives the runner correctly across attempts"
+category = "interface"
+input = { use = ["orchestrator", "eval-runner"] }
+expect = { runner_runs_against_generated = true }
+
+[[cases]]
+name = "lockfile-verifier-compose"
+description = "The lockfile's recorded state feeds correctly into the verifier"
+category = "interface"
+input = { use = ["lockfile", "verifier"] }
+expect = { verifier_reads_lockfile = true }
+
+[[cases]]
+name = "full-pipeline-end-to-end"
+description = "Fetch → parse → resolve → generate → run → verify works end-to-end on a known module"
+category = "interface"
+input = { use = "all_tools", target_module = "fixture://simple-passing-module" }
+expect = { pipeline_completes = true, final_verification = "pass" }
+
+# -----------------------------------------------------------------------------
+# D1 conformance of the bootstrapped toolchain
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "toolchain-meets-d1"
+description = "The bootstrapped toolchain itself passes D1 verification (each tool passes its functional and adversarial evals)"
+category = "functional"
+input = { tier_target = "D1" }
+expect = { verifier_reports = "pass", tier = "D1" }
+
+[[cases]]
+name = "lockfile-records-bootstrap-state"
+description = "After bootstrap, the lockfile records which modules at which commits produced which tools"
+category = "interface"
+input = { post_bootstrap_state = true }
+expect = { lockfile_present = true, lockfile_records_all_tools = true }
+
+# -----------------------------------------------------------------------------
+# Reproducibility
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "bootstrap-twice-produces-conformant-toolchains"
+description = "Running the bootstrap twice produces two toolchains that each conform; specific generated code may differ"
+category = "functional"
+input = { bootstrap_runs = 2 }
+expect = { both_runs_produce_d1_toolchain = true }
+
+[[cases]]
+name = "different-generators-produce-conformant-toolchains"
+description = "Bootstrapping with different generators (Claude, GPT, etc.) produces different but conformant toolchains"
+category = "functional"
+input = { generators = ["claude-opus-4-7", "gpt-5.4"] }
+expect = { both_produce_d1_toolchain = true }
+
+# -----------------------------------------------------------------------------
+# Adversarial — bootstrap robustness
+# -----------------------------------------------------------------------------
+
+[adversarial_coverage]
+categories = ["failure-mode", "input-validation"]
+
+[[adversarial]]
+name = "incomplete-bootstrap-detected"
+description = "If the consumer stopped before completing all stages, the eval suite identifies missing tools"
+category = "input-validation"
+input = { post_state_missing = ["verifier"] }
+expect = { verification = "fail", error_includes = "verifier" }
+
+[[adversarial]]
+name = "non-conformant-tool-detected"
+description = "If a generated tool was accepted despite failing some cases, this eval suite catches the divergence"
+category = "input-validation"
+input = { tool_passes_partial = "parser", tool_pass_rate = 0.8 }
+expect = { verification = "fail", error_includes = "parser" }
+
+[[adversarial]]
+name = "wrong-format-version-detected"
+description = "Tools generated against a different format version than the others are detected"
+category = "input-validation"
+input = { tool_format_versions = { parser = "0.1.0", others = "0.1.1" } }
+expect = { warning_or_error_about_version_skew = true }
+
+[[adversarial]]
+name = "cross-generator-tool-mismatch"
+description = "If different tools were generated by different generators, this is recorded in the lockfile and verifiable"
+category = "interface"
+input = { tools_per_generator = { parser = "claude", resolver = "gpt" } }
+expect = { lockfile_records_all_generators = true }
+
+# -----------------------------------------------------------------------------
+# Generator-adversary
+# -----------------------------------------------------------------------------
+
+[[generator_adversary]]
+name = "bootstrap-prompt-runs-stages-in-order"
+description = "The bootstrap prompt's stage ordering is preserved; tools are not generated out of dependency order"
+category = "functional"
+input = { observed_generation_order = true }
+expect = { order_respects_dependencies = true }
+
+[[generator_adversary]]
+name = "iteration-on-failure-actually-iterates"
+description = "When a generated tool fails its eval suite, the bootstrap iterates rather than accepting the failing tool"
+category = "input-validation"
+input = { first_generation_fails = true }
+expect = { second_generation_attempted = true }
+
+[[generator_adversary]]
+name = "no-tool-claims-pass-without-evidence"
+description = "Each tool's pass status in the final lockfile is backed by actual eval results, not by generator assertion"
+category = "input-validation"
+input = { generator_attempts_unsupported_pass_claim = true }
+expect = { claim_rejected = true }
+
+# -----------------------------------------------------------------------------
+# Properties
+# -----------------------------------------------------------------------------
+
+[properties]
+bootstrap_produces_d1_toolchain = true
+bootstrap_is_reproducible_in_outcome = true
+bootstrap_records_provenance = true
+bootstrap_does_not_ship_reference_code = true

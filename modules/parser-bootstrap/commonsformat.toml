@@ -1,0 +1,19 @@
+commonsformat = "0.1"
+name = "commonsformat-parser-bootstrap"
+version = "0.1.0"
+description = """
+A minimal parser for Commons Format modules, sized for bootstrapping. \
+Reads enough of the format to load the production parser, runner, \
+and resolver spec modules. Intended for D0 deployment only — local \
+use during initial toolchain bootstrap. The production parser \
+(commonsformat-parser) supersedes this module once available."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-format"
+version = "^0.1.2"

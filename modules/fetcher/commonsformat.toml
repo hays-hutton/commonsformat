@@ -1,0 +1,17 @@
+commonsformat = "0.1"
+name = "commonsformat-fetcher"
+version = "0.1.1"
+description = """
+A fetcher for Commons Format Git-rooted dependencies. Given a spec URL \
+and a version constraint or commit SHA, returns the module content \
+fetched from the source repository at the resolved revision."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-format"
+version = "^0.1.2"

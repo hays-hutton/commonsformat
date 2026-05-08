@@ -1,0 +1,278 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-orchestrator"
+target_version = "^0.1.0"
+
+# This eval suite tests orchestrator behavior with mock generators
+# that simulate failure-then-success patterns, budget-exhaustion
+# patterns, and pathological cases. The orchestrator's contract is
+# the iteration loop; cases verify loop mechanics under
+# reproducible mock inputs.
+
+# -----------------------------------------------------------------------------
+# Single-iteration success (the easy case)
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "first-attempt-passing-returns-immediately"
+description = "When the mock generator's first attempt passes the eval suite, the orchestrator returns the candidate without further iteration"
+category = "interface"
+input = { merged_spec = "fixture://simple-spec", mock_generator = "always-pass" }
+expect = { iterations = 1, result_kind = "verified" }
+
+[[cases]]
+name = "candidate-records-spec-hash"
+description = "The verified candidate records a hash of the merged spec it was generated against"
+category = "interface"
+input = { merged_spec = "fixture://simple-spec", mock_generator = "always-pass" }
+expect = { result_has_field = "spec_hash" }
+
+# -----------------------------------------------------------------------------
+# Iteration on failure
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "first-attempt-fails-second-passes"
+description = "When the first attempt fails and the second passes, the orchestrator returns the second candidate"
+category = "functional"
+input = {
+    merged_spec = "fixture://simple-spec",
+    mock_generator = "fail-then-pass",
+    iteration_budget = { max_attempts = 5 }
+}
+expect = { iterations = 2, result_kind = "verified" }
+
+[[cases]]
+name = "failure-context-included-in-retry-prompt"
+description = "The second iteration's prompt includes the specific failing eval cases from the first attempt"
+category = "functional"
+input = {
+    merged_spec = "fixture://simple-spec",
+    mock_generator = "echo-prompt-fail-then-pass",
+    iteration_budget = { max_attempts = 5 }
+}
+expect = { second_prompt_includes_failure_context = true }
+
+[[cases]]
+name = "history-records-all-attempts"
+description = "The result records every attempt, including failed ones, with their failed eval cases"
+category = "interface"
+input = {
+    merged_spec = "fixture://simple-spec",
+    mock_generator = "fail-three-times-then-pass",
+    iteration_budget = { max_attempts = 10 }
+}
+expect = { history_attempt_count = 4, history_includes_failures = true }
+
+[[cases]]
+name = "iterations-reproducible-with-deterministic-generator"
+description = "When the generator is configured deterministically, the same orchestrator invocation produces the same iteration trajectory"
+category = "functional"
+input = {
+    merged_spec = "fixture://simple-spec",
+    mock_generator = "deterministic-fail-then-pass",
+    iteration_budget = { max_attempts = 5 },
+    invocations = 2
+}
+expect = { trajectories_identical = true }
+
+# -----------------------------------------------------------------------------
+# Budget exhaustion
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "budget-exhaustion-returns-structured-result"
+description = "When the iteration budget is exhausted, the orchestrator returns a structured budget-exhausted result, not an error"
+category = "functional"
+input = {
+    merged_spec = "fixture://simple-spec",
+    mock_generator = "always-fail",
+    iteration_budget = { max_attempts = 3 }
+}
+expect = { result_kind = "budget_exhausted", iterations = 3 }
+
+[[cases]]
+name = "budget-exhausted-includes-closest-candidate"
+description = "Budget-exhausted result includes the candidate with the fewest failing cases"
+category = "interface"
+input = {
+    merged_spec = "fixture://simple-spec",
+    mock_generator = "fail-with-improving-pass-rate",
+    iteration_budget = { max_attempts = 3 }
+}
+expect = { result_includes_closest_candidate = true, closest_candidate_pass_rate_increasing = true }
+
+[[cases]]
+name = "time-budget-respected"
+description = "When the time budget is exhausted before max_attempts, the orchestrator stops"
+category = "functional"
+input = {
+    merged_spec = "fixture://simple-spec",
+    mock_generator = "slow-always-fail",
+    iteration_budget = { max_attempts = 100, max_wall_time_ms = 1000 }
+}
+expect = { result_kind = "budget_exhausted", reason_includes = "time" }
+
+[[cases]]
+name = "token-budget-respected"
+description = "When the token budget is exhausted, the orchestrator stops"
+category = "functional"
+input = {
+    merged_spec = "fixture://simple-spec",
+    mock_generator = "high-token-fail",
+    iteration_budget = { max_attempts = 100, max_tokens = 10000 }
+}
+expect = { result_kind = "budget_exhausted", reason_includes = "tokens" }
+
+# -----------------------------------------------------------------------------
+# Spec passing
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "merged-spec-reaches-generator"
+description = "The generator receives the full merged spec including all tagged sections"
+category = "interface"
+input = {
+    merged_spec = "fixture://spec-with-all-tags",
+    mock_generator = "echo-context"
+}
+expect = { generator_received_sections = ["intent", "constraints", "avoid", "interface", "threat-model", "examples"] }
+
+[[cases]]
+name = "target-language-passed"
+description = "The generator is informed of the target language"
+category = "interface"
+input = {
+    merged_spec = "fixture://simple-spec",
+    target_language = "rust",
+    mock_generator = "echo-language"
+}
+expect = { generator_received_language = "rust" }
+
+[[cases]]
+name = "context-augmentations-included"
+description = "Optional context augmentations (style guides, code seeds) reach the generator"
+category = "interface"
+input = {
+    merged_spec = "fixture://simple-spec",
+    augmentations = ["fixture://style-guide-A"],
+    mock_generator = "echo-augmentations"
+}
+expect = { generator_received_augmentations = ["style-guide-A"] }
+
+# -----------------------------------------------------------------------------
+# Separation of concerns
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "orchestrator-does-not-implement-eval-execution"
+description = "The orchestrator delegates eval execution to the eval-runner module; failed eval execution propagates as an error, not a silent skip"
+category = "interface"
+input = {
+    merged_spec = "fixture://simple-spec",
+    eval_runner = "broken",
+    mock_generator = "always-pass"
+}
+expect = { returns_error = true, error_kind_includes = "eval_runner" }
+
+[[cases]]
+name = "orchestrator-does-not-enforce-tier"
+description = "Orchestrator output reports 'verified against eval suite', not 'meets D1' or similar tier judgments"
+category = "interface"
+input = {
+    merged_spec = "fixture://simple-spec",
+    mock_generator = "always-pass"
+}
+expect = { result_does_not_include_tier_judgment = true }
+
+[[cases]]
+name = "orchestrator-records-generator-id"
+description = "Result identifies which generator was invoked"
+category = "interface"
+input = { generator_id = "claude-opus-4-7", mock_generator = "always-pass" }
+expect = { result_generator_id = "claude-opus-4-7" }
+
+# -----------------------------------------------------------------------------
+# Adversarial — bounded behavior, sandboxing
+# -----------------------------------------------------------------------------
+
+[adversarial_coverage]
+categories = ["resource", "failure-mode", "input-validation"]
+
+[[adversarial]]
+name = "generator-emits-very-large-output"
+description = "Generator output exceeding configured bounds is truncated or rejected, not stored unboundedly"
+category = "resource"
+input = { generator_emits_mb = 1000, output_bound_mb = 50 }
+expect = { handled_with_bounds = true }
+
+[[adversarial]]
+name = "generator-attempts-network-during-generation"
+description = "Generator network access is bounded by the orchestrator's sandbox configuration"
+category = "input-validation"
+input = { generator_attempts_unsolicited_network = true, sandbox_config = "no-network" }
+expect = { network_access_blocked = true }
+
+[[adversarial]]
+name = "generator-output-not-executed-by-orchestrator"
+description = "The orchestrator does not execute the generated code directly; execution happens through the eval runner"
+category = "input-validation"
+input = { generator_returns_executable_script = true }
+expect = { script_not_executed_by_orchestrator = true }
+
+[[adversarial]]
+name = "infinite-iteration-prevented"
+description = "Even with no explicit budget, orchestrator implementations must apply a default ceiling; runaway iteration is an error"
+category = "resource"
+input = { iteration_budget = "default", mock_generator = "always-fail" }
+expect = { result_kind = "budget_exhausted", iterations_finite = true }
+
+[[adversarial]]
+name = "malicious-passing-code-not-detected-by-orchestrator"
+description = "The orchestrator cannot detect malicious code that happens to pass the spec's evals; mitigation is multi-generator conformance, applied at a higher layer"
+category = "input-validation"
+input = { generator_returns_malicious_passing_code = true }
+expect = { orchestrator_returns_candidate_unmodified = true, detection_is_consumer_responsibility = true }
+
+# -----------------------------------------------------------------------------
+# Generator-adversary
+# -----------------------------------------------------------------------------
+
+[[generator_adversary]]
+name = "spec-hash-uses-canonical-form"
+description = "Spec hash is computed over a canonical form of the merged spec, not over a representation that could vary across orchestrator implementations"
+category = "interface"
+input = { same_spec_different_representations = true }
+expect = { spec_hashes_identical = true }
+
+[[generator_adversary]]
+name = "missing-target-language-is-error"
+description = "Invoking the orchestrator without specifying target language fails clearly, not with an undefined default"
+category = "input-validation"
+input = { target_language_omitted = true }
+expect = { returns_error = true, error_includes = "target language" }
+
+[[generator_adversary]]
+name = "missing-iteration-budget-uses-conservative-default"
+description = "When no budget is specified, the orchestrator applies a conservative default; it does not iterate without bound"
+category = "input-validation"
+input = { iteration_budget_omitted = true }
+expect = { default_budget_applied = true, default_is_conservative = true }
+
+[[generator_adversary]]
+name = "history-includes-failure-detail-not-just-counts"
+description = "Iteration history records which specific eval cases failed at each attempt, not just pass/fail aggregate"
+category = "interface"
+input = { multi-attempt_run = true }
+expect = { history_records_per_case_results = true }
+
+# -----------------------------------------------------------------------------
+# Properties
+# -----------------------------------------------------------------------------
+
+[properties]
+orchestrator_owns_iteration = true
+orchestrator_does_not_implement_eval_execution = true
+orchestrator_does_not_enforce_tier = true
+budget_enforcement_is_mechanical = true
+generator_invocation_sandboxed = true
+spec_hash_recorded_in_every_result = true

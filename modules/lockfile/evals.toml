@@ -1,0 +1,228 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-lockfile"
+target_version = "^0.1.0"
+
+# This eval suite tests lockfile generation and verification on
+# synthetic dependency states. Inputs describe a resolved tree;
+# expected outputs describe the lockfile or verification result.
+
+# -----------------------------------------------------------------------------
+# Generate: lockfile structure
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "generates-valid-lockfile-structure"
+description = "Lockfile generation produces a TOML structure conforming to format §13"
+category = "interface"
+input = { resolved_tree = "fixture://single-dep" }
+expect = { lockfile_has_fields = ["commonsformat_lock", "generated_at", "root", "modules"] }
+
+[[cases]]
+name = "every-resolved-dep-recorded"
+description = "Every resolved dependency appears in the lockfile's modules array"
+category = "interface"
+input = { resolved_tree = "fixture://three-deps" }
+expect = { lockfile_module_count = 3 }
+
+[[cases]]
+name = "transitive-deps-recorded-flat"
+description = "Transitive dependencies are recorded as separate entries, not nested"
+category = "interface"
+input = { resolved_tree = "A->B->C" }
+expect = { lockfile_module_count = 3, all_at_top_level = true }
+
+[[cases]]
+name = "records-resolved-commit-sha"
+description = "Each module entry records the resolved commit SHA"
+category = "interface"
+input = { dep = { url = "github.com/x/y/z", resolved_commit = "abc123" } }
+expect = { lockfile_dep_commit = "abc123" }
+
+[[cases]]
+name = "records-content-checksum"
+description = "Each module entry records a content checksum"
+category = "interface"
+input = { dep_content = "fixture://module-content-A" }
+expect = { lockfile_dep_has_checksum = true, checksum_format = "sha256" }
+
+[[cases]]
+name = "records-verification-axes"
+description = "Verification axes (eval depth, generator diversity, runtime diversity) are recorded"
+category = "interface"
+input = {
+    verification = { eval_depth = "adversarial", generator_diversity = "independent_family", runtime_diversity = "single_runtime" }
+}
+expect = { lockfile_verification_recorded = true }
+
+[[cases]]
+name = "records-deployment-tier"
+description = "Deployment tier is recorded in the lockfile"
+category = "interface"
+input = { tier = "D2" }
+expect = { lockfile_deployment_tier = "D2" }
+
+[[cases]]
+name = "records-applied-eval-packs"
+description = "Eval packs applied during verification are recorded"
+category = "interface"
+input = { applied_packs = ["pack-a@v1.0", "pack-b@v2.0"] }
+expect = { lockfile_packs_recorded_count = 2 }
+
+# -----------------------------------------------------------------------------
+# Generate: determinism
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "deterministic-output-same-inputs"
+description = "Generating a lockfile twice from the same inputs produces byte-identical output (modulo timestamp)"
+category = "functional"
+input = { same_inputs_two_runs = true }
+expect = { lockfiles_byte_identical_excluding_timestamp = true }
+
+[[cases]]
+name = "module-order-deterministic"
+description = "Modules appear in the lockfile in a deterministic order across runs"
+category = "functional"
+input = { same_resolved_tree_two_runs = true }
+expect = { module_order_identical = true }
+
+# -----------------------------------------------------------------------------
+# Verify: matching state
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "verify-matching-state-passes"
+description = "When fetched modules match the lockfile, verification passes"
+category = "functional"
+input = { lockfile = "fixture://lockfile-A", current_state = "fixture://state-matches-A" }
+expect = { verification = "pass" }
+
+[[cases]]
+name = "verify-checksum-mismatch-detected"
+description = "Fetched content with a different checksum than recorded fails verification"
+category = "input-validation"
+input = { recorded_checksum = "sha256:abc", actual_checksum = "sha256:xyz" }
+expect = { verification = "fail", error_kind = "checksum_mismatch" }
+
+[[cases]]
+name = "verify-commit-mismatch-detected"
+description = "Resolved commit different from recorded fails verification"
+category = "input-validation"
+input = { recorded_commit = "abc123", actual_commit = "xyz789" }
+expect = { verification = "fail", error_kind = "commit_mismatch" }
+
+[[cases]]
+name = "verify-missing-module-detected"
+description = "A lockfile-recorded module that's missing from current state fails verification"
+category = "input-validation"
+input = { lockfile_modules = ["A", "B", "C"], current_state_modules = ["A", "B"] }
+expect = { verification = "fail", error_kind = "module_missing" }
+
+[[cases]]
+name = "verify-extra-module-detected"
+description = "A current-state module not in the lockfile fails verification"
+category = "input-validation"
+input = { lockfile_modules = ["A", "B"], current_state_modules = ["A", "B", "C"] }
+expect = { verification = "fail", error_kind = "module_unexpected" }
+
+# -----------------------------------------------------------------------------
+# Verify: error reporting
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "verify-error-identifies-divergent-module"
+description = "Verification error reports which specific module diverged"
+category = "interface"
+input = { divergent_module = "github.com/x/y/diverged-mod" }
+expect = { error_includes_module = "github.com/x/y/diverged-mod" }
+
+[[cases]]
+name = "verify-multiple-divergences-all-reported"
+description = "When multiple modules diverge, all are reported, not just the first"
+category = "interface"
+input = { divergent_count = 3 }
+expect = { error_module_count = 3 }
+
+# -----------------------------------------------------------------------------
+# Adversarial — tamper detection, malicious lockfiles
+# -----------------------------------------------------------------------------
+
+[adversarial_coverage]
+categories = ["input-validation", "failure-mode"]
+
+[[adversarial]]
+name = "tampered-content-after-lockfile"
+description = "Content modified after lockfile generation is detected as checksum mismatch"
+category = "input-validation"
+input = { fetched_content_modified = true }
+expect = { verification = "fail", error_kind = "checksum_mismatch" }
+
+[[adversarial]]
+name = "moved-tag-detected-via-commit-sha"
+description = "A tag that now resolves to a different commit is detected via the recorded SHA"
+category = "input-validation"
+input = { tag = "v1.0", recorded_sha = "abc123", current_sha = "xyz789" }
+expect = { verification = "fail" }
+
+[[adversarial]]
+name = "lockfile-with-fabricated-checksum"
+description = "A lockfile with a checksum that doesn't match the actual content is rejected on verify"
+category = "input-validation"
+input = { lockfile_says_checksum = "abc", actual_content_checksum = "xyz" }
+expect = { verification = "fail" }
+
+[[adversarial]]
+name = "constant-time-checksum-comparison"
+description = "Checksum comparison should be constant-time to avoid timing attacks"
+category = "timing"
+input = { adversary_observes_timing = true }
+expect = { comparison_is_constant_time = true }
+
+[[adversarial]]
+name = "lockfile-replay-detected-via-root-hash"
+description = "A lockfile generated for a different project is detected via the recorded root hash"
+category = "input-validation"
+input = { lockfile_root_hash = "sha256:foreign", current_root_hash = "sha256:local" }
+expect = { verification = "fail", error_kind = "root_mismatch" }
+
+# -----------------------------------------------------------------------------
+# Generator-adversary
+# -----------------------------------------------------------------------------
+
+[[generator_adversary]]
+name = "lockfile-format-uses-sha256-explicitly"
+description = "Checksums in the lockfile are prefixed with the algorithm (e.g., sha256:) for clarity"
+category = "interface"
+input = { generated_lockfile = true }
+expect = { checksums_have_algorithm_prefix = true }
+
+[[generator_adversary]]
+name = "iso-8601-timestamps"
+description = "Timestamps in the lockfile use ISO 8601 format with timezone"
+category = "interface"
+input = { generated_lockfile = true }
+expect = { timestamp_iso_8601_with_tz = true }
+
+[[generator_adversary]]
+name = "module-key-includes-host"
+description = "Module entries are keyed by full Git-rooted URL (host/owner/repo/path), not just module name"
+category = "interface"
+input = { module_url = "github.com/jane/specs/x" }
+expect = { lockfile_key_includes = "github.com/jane/specs/x" }
+
+[[generator_adversary]]
+name = "empty-applied-packs-not-omitted"
+description = "When no eval packs are applied, the field is empty rather than missing (consistent structure)"
+category = "interface"
+input = { no_packs_applied = true }
+expect = { lockfile_packs_field_present_and_empty = true }
+
+# -----------------------------------------------------------------------------
+# Properties
+# -----------------------------------------------------------------------------
+
+[properties]
+lockfile_does_not_fetch = true
+lockfile_does_not_modify_modules = true
+verification_is_offline = true
+generation_is_deterministic = true

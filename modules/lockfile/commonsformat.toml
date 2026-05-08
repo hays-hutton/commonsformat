@@ -1,0 +1,18 @@
+commonsformat = "0.1"
+name = "commonsformat-lockfile"
+version = "0.1.0"
+description = """
+Lockfile generation and verification for Commons Format. Records the \
+resolved state of a consumer's dependency tree — pinned commits, \
+checksums, and verification results — so that subsequent operations \
+are reproducible and tampering is detectable."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-format"
+version = "^0.1.2"

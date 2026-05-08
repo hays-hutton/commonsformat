@@ -1,0 +1,51 @@
+commonsformat = "0.1"
+name = "commonsformat-bootstrap"
+version = "0.1.3"
+description = """
+The end-to-end Commons Format bootstrap process. Describes how a consumer \
+goes from no toolchain to a working D1 Commons Format installation using \
+only an LLM, a Git clone of the canonical modules, and this module's \
+prose as a guide. Embodied as a prompt that a typical generator CLI \
+tool can execute."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-format"
+version = "^0.1.2"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-parser-bootstrap"
+version = "^0.1.0"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-parser"
+version = "^0.1.1"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-eval-runner"
+version = "^0.1.1"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-resolver"
+version = "^0.1.1"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-fetcher"
+version = "^0.1.0"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-lockfile"
+version = "^0.1.0"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-orchestrator"
+version = "^0.1.0"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-verifier"
+version = "^0.1.0"

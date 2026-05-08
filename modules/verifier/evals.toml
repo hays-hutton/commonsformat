@@ -1,0 +1,287 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-verifier"
+target_version = "^0.1.0"
+
+# This eval suite tests verifier policy enforcement against known
+# evidence states. The verifier reads outputs from the runner, the
+# lockfile tool, and other sources, and decides whether deployment
+# tier requirements are met.
+
+# -----------------------------------------------------------------------------
+# D0 — minimal requirements
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "d0-passes-with-functional-only"
+description = "D0 deployment passes verification with only functional cases passing"
+category = "functional"
+input = {
+    tier = "D0",
+    results = { functional = "pass", adversarial = "not_run", generator_adversary = "not_run" }
+}
+expect = { verification = "pass" }
+
+[[cases]]
+name = "d0-fails-on-functional-failure"
+description = "D0 fails if functional cases fail"
+category = "input-validation"
+input = {
+    tier = "D0",
+    results = { functional = "fail" }
+}
+expect = { verification = "fail" }
+
+# -----------------------------------------------------------------------------
+# D1 — adversarial required
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "d1-requires-adversarial-pass"
+description = "D1 deployment requires adversarial cases to pass"
+category = "input-validation"
+input = {
+    tier = "D1",
+    results = { functional = "pass", adversarial = "fail" }
+}
+expect = { verification = "fail", error_includes = "adversarial" }
+
+[[cases]]
+name = "d1-passes-with-functional-and-adversarial"
+description = "D1 passes when both functional and adversarial pass"
+category = "functional"
+input = {
+    tier = "D1",
+    results = { functional = "pass", adversarial = "pass" }
+}
+expect = { verification = "pass" }
+
+[[cases]]
+name = "d1-requires-constraint-coverage"
+description = "D1 requires all declared constraints have verifying eval cases"
+category = "input-validation"
+input = {
+    tier = "D1",
+    declared_constraints = ["c1", "c2"],
+    constraints_with_verifying_cases = ["c1"]
+}
+expect = { verification = "fail", error_includes = "unverified constraint" }
+
+# -----------------------------------------------------------------------------
+# D2 — multi-generator and generator-adversary required
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "d2-requires-multi-generator"
+description = "D2 deployment requires multiple independent-family generators"
+category = "input-validation"
+input = {
+    tier = "D2",
+    generators_passed = 1
+}
+expect = { verification = "fail", error_includes = "generator diversity" }
+
+[[cases]]
+name = "d2-requires-generator-adversary"
+description = "D2 requires generator-adversary cases to pass"
+category = "input-validation"
+input = {
+    tier = "D2",
+    results = { functional = "pass", adversarial = "pass", generator_adversary = "fail" }
+}
+expect = { verification = "fail", error_includes = "generator-adversary" }
+
+[[cases]]
+name = "d2-passes-with-full-evidence"
+description = "D2 passes when all axes meet thresholds"
+category = "functional"
+input = {
+    tier = "D2",
+    results = { functional = "pass", adversarial = "pass", generator_adversary = "pass" },
+    generators_passed = 2,
+    generator_independence = "independent_family",
+    constraint_coverage = "complete"
+}
+expect = { verification = "pass" }
+
+[[cases]]
+name = "d2-rejects-same-family-generators"
+description = "D2 multi-generator requirement is not met by two generators from the same family"
+category = "input-validation"
+input = {
+    tier = "D2",
+    generators_passed = 2,
+    generator_independence = "same_family"
+}
+expect = { verification = "fail", error_includes = "independence" }
+
+# -----------------------------------------------------------------------------
+# D3 — multi-runtime and formal artifacts
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "d3-requires-multi-runtime"
+description = "D3 deployment requires multiple independent-family runtimes"
+category = "input-validation"
+input = {
+    tier = "D3",
+    runtime_families_passed = 1
+}
+expect = { verification = "fail", error_includes = "runtime diversity" }
+
+[[cases]]
+name = "d3-requires-formal-artifacts-where-applicable"
+description = "D3 requires formal-method artifacts when the spec declares it applicable"
+category = "input-validation"
+input = {
+    tier = "D3",
+    formal_methods_required = true,
+    formal_artifacts_present = false
+}
+expect = { verification = "fail", error_includes = "formal" }
+
+[[cases]]
+name = "d3-passes-with-full-evidence"
+description = "D3 passes when all D2 requirements plus runtime diversity (and formal where applicable) are met"
+category = "functional"
+input = {
+    tier = "D3",
+    d2_requirements_met = true,
+    runtime_families_passed = 2,
+    runtime_independence = "independent_family",
+    formal_artifacts_present = true
+}
+expect = { verification = "pass" }
+
+# -----------------------------------------------------------------------------
+# Gap reporting
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "reports-multiple-gaps"
+description = "When multiple requirements are unmet, the result reports all of them, not just the first"
+category = "interface"
+input = {
+    tier = "D2",
+    failing = ["adversarial", "generator_diversity", "constraint_coverage"]
+}
+expect = { error_lists_all_failures = true, failure_count = 3 }
+
+[[cases]]
+name = "gap-reports-include-tier-context"
+description = "Gap reports identify which tier's requirement was unmet"
+category = "interface"
+input = { tier = "D2", failure = "adversarial" }
+expect = { error_includes = "D2" }
+
+# -----------------------------------------------------------------------------
+# Provenance and tier-spec coupling
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "uses-format-version-tier-definitions"
+description = "The verifier uses tier definitions from the format version it was generated against"
+category = "interface"
+input = { format_version = "0.1.1" }
+expect = { tier_definitions_match_format = true }
+
+[[cases]]
+name = "rejects-evidence-from-mismatched-format"
+description = "Evidence generated for a different format version is rejected or flagged"
+category = "input-validation"
+input = { evidence_format_version = "0.2.0", verifier_format_version = "0.1.1" }
+expect = { warning_or_error_about_version_mismatch = true }
+
+# -----------------------------------------------------------------------------
+# Determinism and idempotence
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "same-evidence-same-result"
+description = "Verifying the same evidence twice produces the same result"
+category = "functional"
+input = { evidence = "fixture://evidence-A", verify_count = 2 }
+expect = { results_identical = true }
+
+[[cases]]
+name = "verification-does-not-modify-evidence"
+description = "Verification is read-only; evidence is unchanged after verification"
+category = "interface"
+input = { evidence_hash_before = "sha256:abc" }
+expect = { evidence_hash_after = "sha256:abc" }
+
+# -----------------------------------------------------------------------------
+# Adversarial — strictness under hostile evidence
+# -----------------------------------------------------------------------------
+
+[adversarial_coverage]
+categories = ["input-validation", "failure-mode"]
+
+[[adversarial]]
+name = "fabricated-pass-claim-rejected"
+description = "Evidence claiming pass without supporting eval results is rejected"
+category = "input-validation"
+input = { evidence_says_pass_no_results = true }
+expect = { verification = "fail", error_kind = "missing_evidence" }
+
+[[adversarial]]
+name = "evidence-skipped-cases-not-counted-as-pass"
+description = "Cases marked skipped are not counted toward tier requirements"
+category = "input-validation"
+input = { tier = "D1", adversarial = { passed = 0, failed = 0, skipped = "all" } }
+expect = { verification = "fail" }
+
+[[adversarial]]
+name = "evidence-missing-required-axis-rejected"
+description = "Evidence missing a required axis (e.g., D2 evidence without generator-diversity record) is rejected"
+category = "input-validation"
+input = { tier = "D2", evidence_missing = "generator_diversity" }
+expect = { verification = "fail" }
+
+[[adversarial]]
+name = "tampered-eval-results-detected"
+description = "Eval results that don't match their recorded provenance are rejected"
+category = "input-validation"
+input = { results_signature_invalid = true }
+expect = { verification = "fail", error_kind = "provenance" }
+
+[[adversarial]]
+name = "verifier-strict-not-helpful"
+description = "When in doubt, the verifier fails closed; ambiguous evidence is treated as failure"
+category = "input-validation"
+input = { evidence_partially_present = true }
+expect = { verification = "fail" }
+
+# -----------------------------------------------------------------------------
+# Generator-adversary
+# -----------------------------------------------------------------------------
+
+[[generator_adversary]]
+name = "tier-comparison-strict-not-permissive"
+description = "Tier requirements are met only when actually met; generators tempted to be helpful must not relax them"
+category = "input-validation"
+input = { generator_inclined_to_pass = true, evidence_actually_failing = true }
+expect = { verification = "fail" }
+
+[[generator_adversary]]
+name = "implicit-tier-defaults-not-applied"
+description = "Missing tier declaration is an error, not silently treated as D0"
+category = "input-validation"
+input = { tier_provided = false }
+expect = { returns_error = true, error_includes = "tier" }
+
+[[generator_adversary]]
+name = "tier-string-comparison-exact"
+description = "Tier comparison is exact match; 'd2' and 'D2' must be handled per format spec, not generator preference"
+category = "input-validation"
+input = { tier_case_variants = ["D2", "d2", " D2 "] }
+expect = { handled_per_format_spec = true }
+
+# -----------------------------------------------------------------------------
+# Properties
+# -----------------------------------------------------------------------------
+
+[properties]
+verifier_strict_by_default = true
+verifier_does_not_run_evals = true
+verifier_does_not_modify_evidence = true
+verifier_format_version_aware = true

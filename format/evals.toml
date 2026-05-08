@@ -1,0 +1,888 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-format"
+target_version = "^0.1.0"
+
+# =============================================================================
+# Functional cases — does an implementation correctly parse and process Open
+# Spec modules?
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# TOML subset parsing
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "toml-bare-key-value"
+description = "Parse a bare key with a string value"
+category = "functional"
+input = { source = "name = \"rate-limiting\"" }
+expect = { parsed = { name = "rate-limiting" } }
+verifies = ["toml-bare-keys", "toml-basic-strings"]
+
+[[cases]]
+name = "toml-integer-value"
+description = "Parse an integer value"
+category = "functional"
+input = { source = "limit = 100" }
+expect = { parsed = { limit = 100 } }
+verifies = ["toml-integers"]
+
+[[cases]]
+name = "toml-negative-integer"
+description = "Parse a negative integer value"
+category = "functional"
+input = { source = "offset = -5" }
+expect = { parsed = { offset = -5 } }
+verifies = ["toml-integers"]
+
+[[cases]]
+name = "toml-float-value"
+description = "Parse a float value with decimal point"
+category = "functional"
+input = { source = "ratio = 0.75" }
+expect = { parsed = { ratio = 0.75 } }
+verifies = ["toml-floats"]
+
+[[cases]]
+name = "toml-boolean-true"
+description = "Parse boolean true"
+category = "functional"
+input = { source = "enabled = true" }
+expect = { parsed = { enabled = true } }
+verifies = ["toml-booleans"]
+
+[[cases]]
+name = "toml-boolean-false"
+description = "Parse boolean false"
+category = "functional"
+input = { source = "enabled = false" }
+expect = { parsed = { enabled = false } }
+verifies = ["toml-booleans"]
+
+[[cases]]
+name = "toml-array-of-strings"
+description = "Parse an array of strings"
+category = "functional"
+input = { source = "keywords = [\"net\", \"ratelimit\"]" }
+expect = { parsed = { keywords = ["net", "ratelimit"] } }
+verifies = ["toml-arrays"]
+
+[[cases]]
+name = "toml-array-trailing-comma"
+description = "Parse array with trailing comma"
+category = "functional"
+input = { source = "items = [1, 2, 3,]" }
+expect = { parsed = { items = [1, 2, 3] } }
+verifies = ["toml-arrays"]
+
+[[cases]]
+name = "toml-empty-array"
+description = "Parse an empty array"
+category = "functional"
+input = { source = "items = []" }
+expect = { parsed = { items = [] } }
+verifies = ["toml-arrays"]
+
+[[cases]]
+name = "toml-mixed-type-array"
+description = "Parse an array with mixed value types"
+category = "functional"
+input = { source = "mixed = [1, \"two\", true]" }
+expect = { parsed = { mixed = [1, "two", true] } }
+verifies = ["toml-arrays"]
+
+[[cases]]
+name = "toml-inline-table"
+description = "Parse an inline table"
+category = "functional"
+input = { source = "author = { name = \"Jane\", email = \"jane@example.com\" }" }
+expect = { parsed = { author = { name = "Jane", email = "jane@example.com" } } }
+verifies = ["toml-inline-tables"]
+
+[[cases]]
+name = "toml-table-header"
+description = "Parse a table header with following key-value pairs"
+category = "functional"
+input = { source = "[meta]\nname = \"foo\"\nversion = \"1.0.0\"" }
+expect = { parsed = { meta = { name = "foo", version = "1.0.0" } } }
+verifies = ["toml-tables"]
+
+[[cases]]
+name = "toml-array-of-tables"
+description = "Parse an array-of-tables header with multiple entries"
+category = "functional"
+input = { source = "[[cases]]\nname = \"a\"\n[[cases]]\nname = \"b\"" }
+expect = { parsed = { cases = [{ name = "a" }, { name = "b" }] } }
+verifies = ["toml-array-of-tables"]
+
+[[cases]]
+name = "toml-dotted-key"
+description = "Parse a dotted key as nested table"
+category = "functional"
+input = { source = "deps.idempotency.version = \"^1.0.0\"" }
+expect = { parsed = { deps = { idempotency = { version = "^1.0.0" } } } }
+verifies = ["toml-dotted-keys"]
+
+[[cases]]
+name = "toml-string-escapes"
+description = "Parse all permitted escape sequences"
+category = "functional"
+input = { source = "s = \"a\\\"b\\\\c\\nd\\re\\tf\\u00e9\"" }
+expect = { parsed = { s = "a\"b\\c\nd\re\tfé" } }
+verifies = ["toml-basic-strings"]
+
+[[cases]]
+name = "toml-literal-string"
+description = "Parse a literal string with no escape processing"
+category = "functional"
+input = { source = "path = 'C:\\Users\\jane'" }
+expect = { parsed = { path = "C:\\Users\\jane" } }
+verifies = ["toml-literal-strings"]
+
+[[cases]]
+name = "toml-comments-ignored"
+description = "Comments are ignored"
+category = "functional"
+input = { source = "# leading comment\nname = \"foo\" # inline comment\n# trailing" }
+expect = { parsed = { name = "foo" } }
+verifies = ["toml-comments"]
+
+[[cases]]
+name = "toml-blank-lines-ignored"
+description = "Blank lines are ignored"
+category = "functional"
+input = { source = "name = \"foo\"\n\n\nversion = \"1.0.0\"" }
+expect = { parsed = { name = "foo", version = "1.0.0" } }
+verifies = ["toml-whitespace"]
+
+# -----------------------------------------------------------------------------
+# TOML subset rejection cases — input the parser must reject
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "toml-reject-unsupported-datetime"
+description = "Datetime literals are not in the subset and must be rejected"
+category = "input-validation"
+input = { source = "created = 2026-04-27T14:00:00Z" }
+expect = { rejects = true, error_includes = "datetime" }
+verifies = ["toml-subset-strict"]
+
+[[cases]]
+name = "toml-reject-hex-integer"
+description = "Hexadecimal integer literals must be rejected"
+category = "input-validation"
+input = { source = "flags = 0xff" }
+expect = { rejects = true, error_includes = "integer" }
+verifies = ["toml-subset-strict"]
+
+[[cases]]
+name = "toml-reject-underscore-in-number"
+description = "Underscores in numeric literals must be rejected"
+category = "input-validation"
+input = { source = "big = 1_000_000" }
+expect = { rejects = true }
+verifies = ["toml-subset-strict"]
+
+[[cases]]
+name = "toml-multiline-basic-string"
+description = "Triple-quoted basic strings span multiple source lines"
+category = "functional"
+input = { source = "s = \"\"\"line1\nline2\"\"\"" }
+expect = { parsed = { s = "line1\nline2" } }
+verifies = ["toml-basic-strings"]
+
+[[cases]]
+name = "toml-multiline-basic-string-line-continuation"
+description = "Line-ending backslash inside a multi-line basic string trims the newline and following whitespace"
+category = "functional"
+input = { source = "s = \"\"\"one \\\n  two\"\"\"" }
+expect = { parsed = { s = "one two" } }
+verifies = ["toml-basic-strings"]
+
+[[cases]]
+name = "toml-reject-multiline-literal-string"
+description = "Multi-line literal strings (''') are not in the subset and must be rejected"
+category = "input-validation"
+input = { source = "s = '''raw\nlines'''" }
+expect = { rejects = true }
+verifies = ["toml-subset-strict"]
+
+[[cases]]
+name = "toml-multiline-inline-table"
+description = "Inline tables may span multiple source lines"
+category = "functional"
+input = { source = "t = {\n  k = 1,\n  v = 2\n}" }
+expect = { parsed = { t = { k = 1, v = 2 } } }
+verifies = ["toml-inline-tables"]
+
+[[cases]]
+name = "toml-reject-leading-zero-integer"
+description = "Integers with leading zeros (other than 0 itself) must be rejected"
+category = "input-validation"
+input = { source = "n = 007" }
+expect = { rejects = true }
+verifies = ["toml-integers"]
+
+[[cases]]
+name = "toml-reject-duplicate-key"
+description = "Duplicate keys within the same table must be rejected"
+category = "input-validation"
+input = { source = "name = \"a\"\nname = \"b\"" }
+expect = { rejects = true, error_includes = "duplicate" }
+verifies = ["toml-document-structure"]
+
+[[cases]]
+name = "toml-reject-control-character-in-string"
+description = "Literal control characters in basic strings must be rejected"
+category = "input-validation"
+input = { source_bytes = "s = \"a\u0001b\"" }
+expect = { rejects = true }
+verifies = ["toml-basic-strings"]
+
+[[cases]]
+name = "toml-reject-special-float"
+description = "Special float values inf and nan must be rejected"
+category = "input-validation"
+input = { source = "x = inf" }
+expect = { rejects = true }
+verifies = ["toml-subset-strict"]
+
+# -----------------------------------------------------------------------------
+# Markdown subset parsing
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "md-atx-heading-h1"
+description = "Recognize H1 ATX heading"
+category = "functional"
+input = { source = "# Title\n\nbody" }
+expect = { headings = [{ level = 1, text = "Title" }] }
+verifies = ["md-headings"]
+
+[[cases]]
+name = "md-atx-heading-h2"
+description = "Recognize H2 ATX heading"
+category = "functional"
+input = { source = "## Section\n\nbody" }
+expect = { headings = [{ level = 2, text = "Section" }] }
+verifies = ["md-headings"]
+
+[[cases]]
+name = "md-paragraph"
+description = "Contiguous non-blank lines form a paragraph"
+category = "functional"
+input = { source = "first line\nsecond line\n\nnew para" }
+expect = { paragraphs = ["first line\nsecond line", "new para"] }
+verifies = ["md-paragraphs"]
+
+[[cases]]
+name = "md-fenced-code-block"
+description = "Triple-backtick fence with info string"
+category = "functional"
+input = { source = "```toml\nx = 1\n```" }
+expect = { code_blocks = [{ info = "toml", content = "x = 1" }] }
+verifies = ["md-code-blocks"]
+
+[[cases]]
+name = "md-bullet-list"
+description = "Hyphen-space bullet list"
+category = "functional"
+input = { source = "- alpha\n- beta\n- gamma" }
+expect = { lists = [{ kind = "bullet", items = ["alpha", "beta", "gamma"] }] }
+verifies = ["md-lists"]
+
+# -----------------------------------------------------------------------------
+# Tagged section extraction
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "tag-extract-intent"
+description = "Extract content of an <intent> tag"
+category = "functional"
+input = { source = "## Intent\n\n<intent>\nDo the thing.\n</intent>\n" }
+expect = { tags = [{ name = "intent", content = "Do the thing." }] }
+verifies = ["tagged-sections"]
+
+[[cases]]
+name = "tag-extract-multiple"
+description = "Extract multiple distinct tags from same document"
+category = "functional"
+input = { source = "<intent>\nA\n</intent>\n\n<constraints>\nB\n</constraints>\n" }
+expect = { tags = [
+    { name = "intent", content = "A" },
+    { name = "constraints", content = "B" }
+] }
+verifies = ["tagged-sections"]
+
+[[cases]]
+name = "tag-extract-with-name-attribute"
+description = "Extract <example> tag with name attribute"
+category = "functional"
+input = { source = "<example name=\"basic\">\n5+5=10\n</example>\n" }
+expect = { tags = [{ name = "example", attributes = { name = "basic" }, content = "5+5=10" }] }
+verifies = ["tagged-sections-named"]
+
+[[cases]]
+name = "tag-extract-multiple-examples"
+description = "Multiple <example> tags with distinct names are permitted"
+category = "functional"
+input = { source = "<example name=\"a\">\nfirst\n</example>\n\n<example name=\"b\">\nsecond\n</example>\n" }
+expect = { tag_count = 2 }
+verifies = ["tagged-sections-named"]
+
+[[cases]]
+name = "tag-preserve-internal-formatting"
+description = "Tagged section content preserves Markdown formatting verbatim"
+category = "functional"
+input = { source = "<constraints>\n- first\n- second\n</constraints>\n" }
+expect = { tags = [{ name = "constraints", content = "- first\n- second" }] }
+verifies = ["tagged-sections"]
+
+[[cases]]
+name = "tag-multiple-non-example-concatenated"
+description = "Multiple instances of the same non-example tag are concatenated in source order"
+category = "functional"
+input = { source = "<intent>\nA\n</intent>\n\n<intent>\nB\n</intent>\n" }
+expect = { tags = [{ name = "intent", content = "A\n\nB" }] }
+verifies = ["tagged-sections"]
+
+[[cases]]
+name = "tag-reject-nested-same-name"
+description = "Tags must not nest within tags of the same name"
+category = "input-validation"
+input = { source = "<intent>\n<intent>\nB\n</intent>\n</intent>\n" }
+expect = { rejects = true }
+verifies = ["tagged-sections"]
+
+[[cases]]
+name = "tag-reject-unclosed"
+description = "Unclosed tags must be rejected"
+category = "input-validation"
+input = { source = "<intent>\ncontent never closes" }
+expect = { rejects = true }
+verifies = ["tagged-sections"]
+
+# -----------------------------------------------------------------------------
+# Module loading
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "module-load-minimal"
+description = "Load a minimal valid module with required files only"
+category = "functional"
+input = { module_files = {
+    "commonsformat.toml" = "commonsformat = \"0.1\"\nname = \"foo\"\nversion = \"1.0.0\"\ndescription = \"x\"\nlicense = \"CC-BY-4.0\"\nauthors = [{ name = \"a\" }]",
+    "commonsformat.md" = "# Foo\n\n<intent>do</intent>\n",
+    "LICENSE" = "..."
+} }
+expect = { loaded = true, name = "foo", version = "1.0.0" }
+verifies = ["module-structure"]
+
+[[cases]]
+name = "module-reject-missing-commonsformat-toml"
+description = "A module without commonsformat.toml must be rejected"
+category = "input-validation"
+input = { module_files = { "commonsformat.md" = "# Foo", "LICENSE" = "..." } }
+expect = { rejects = true, error_includes = "commonsformat.toml" }
+verifies = ["module-structure"]
+
+[[cases]]
+name = "module-reject-missing-commonsformat-md"
+description = "A module without commonsformat.md must be rejected"
+category = "input-validation"
+input = { module_files = {
+    "commonsformat.toml" = "commonsformat = \"0.1\"\nname = \"foo\"\nversion = \"1.0.0\"\ndescription = \"x\"\nlicense = \"CC-BY-4.0\"\nauthors = [{ name = \"a\" }]",
+    "LICENSE" = "..."
+} }
+expect = { rejects = true, error_includes = "commonsformat.md" }
+verifies = ["module-structure"]
+
+[[cases]]
+name = "module-reject-missing-license"
+description = "A module without LICENSE must be rejected"
+category = "input-validation"
+input = { module_files = {
+    "commonsformat.toml" = "commonsformat = \"0.1\"\nname = \"foo\"\nversion = \"1.0.0\"\ndescription = \"x\"\nlicense = \"CC-BY-4.0\"\nauthors = [{ name = \"a\" }]",
+    "commonsformat.md" = "# Foo\n"
+} }
+expect = { rejects = true, error_includes = "LICENSE" }
+verifies = ["module-structure"]
+
+[[cases]]
+name = "module-reject-invalid-name"
+description = "A module name with invalid characters must be rejected"
+category = "input-validation"
+input = { name_in_toml = "Invalid Name With Spaces" }
+expect = { rejects = true, error_includes = "name" }
+verifies = ["module-name-rules"]
+
+[[cases]]
+name = "module-reject-invalid-version"
+description = "A version that is not SemVer-shaped must be rejected"
+category = "input-validation"
+input = { version_in_toml = "1.0" }
+expect = { rejects = true, error_includes = "version" }
+verifies = ["module-version-rules"]
+
+[[cases]]
+name = "module-reject-version-with-prerelease"
+description = "Pre-release version suffixes are not in this version of the format"
+category = "input-validation"
+input = { version_in_toml = "1.0.0-alpha" }
+expect = { rejects = true }
+verifies = ["module-version-rules"]
+
+# -----------------------------------------------------------------------------
+# Version constraint matching
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "constraint-exact-match"
+description = "Exact version constraint matches only that version"
+category = "functional"
+input = { constraint = "1.2.3", available = ["1.2.2", "1.2.3", "1.2.4"] }
+expect = { selected = "1.2.3" }
+verifies = ["version-constraints"]
+
+[[cases]]
+name = "constraint-caret-selects-highest"
+description = "Caret constraint selects highest compatible version"
+category = "functional"
+input = { constraint = "^1.2.0", available = ["1.0.0", "1.2.0", "1.5.3", "2.0.0"] }
+expect = { selected = "1.5.3" }
+verifies = ["version-constraints"]
+
+[[cases]]
+name = "constraint-caret-major-bound"
+description = "Caret constraint does not cross major version"
+category = "functional"
+input = { constraint = "^1.0.0", available = ["1.5.3", "2.0.0", "2.5.0"] }
+expect = { selected = "1.5.3" }
+verifies = ["version-constraints"]
+
+[[cases]]
+name = "constraint-tilde-patch-only"
+description = "Tilde constraint allows patch updates only"
+category = "functional"
+input = { constraint = "~1.2.3", available = ["1.2.3", "1.2.9", "1.3.0"] }
+expect = { selected = "1.2.9" }
+verifies = ["version-constraints"]
+
+[[cases]]
+name = "constraint-no-match"
+description = "No version satisfies the constraint"
+category = "input-validation"
+input = { constraint = "^2.0.0", available = ["1.0.0", "1.5.0"] }
+expect = { rejects = true, error_includes = "no version" }
+verifies = ["version-constraints"]
+
+# -----------------------------------------------------------------------------
+# Dependency resolution and merging
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "merge-no-dependencies"
+description = "A module with no dependencies has itself as merged spec"
+category = "functional"
+input = { root = "module-A", depends_on = [] }
+expect = { merged_modules = ["module-A"] }
+verifies = ["merge-algorithm"]
+
+[[cases]]
+name = "merge-single-dependency"
+description = "A module with one dependency produces a merged spec containing both"
+category = "functional"
+input = {
+    root = "module-A",
+    depends_on = [{ spec = "module-B", version = "1.0.0" }]
+}
+expect = { merged_modules = ["module-B", "module-A"], topo_order = "leaves-first" }
+verifies = ["merge-algorithm"]
+
+[[cases]]
+name = "merge-transitive-dependency"
+description = "Transitive dependencies are resolved and included in merge"
+category = "functional"
+input = { root = "A", deps_chain = "A->B->C" }
+expect = { merged_modules = ["C", "B", "A"] }
+verifies = ["merge-algorithm"]
+
+[[cases]]
+name = "merge-detects-cycle"
+description = "Dependency cycles are detected and rejected"
+category = "input-validation"
+input = { deps_chain = "A->B->A" }
+expect = { rejects = true, error_includes = "cycle" }
+verifies = ["merge-algorithm"]
+
+[[cases]]
+name = "merge-unions-constraints"
+description = "Constraints from all merged modules are unioned"
+category = "functional"
+input = {
+    module_A_constraints = ["a-thing"],
+    module_B_constraints = ["b-thing"]
+}
+expect = { merged_constraints = ["a-thing", "b-thing"] }
+verifies = ["merge-algorithm"]
+
+[[cases]]
+name = "merge-detects-conflicting-constraints"
+description = "Constraints with same name from different modules conflict"
+category = "input-validation"
+input = {
+    module_A_constraint = { name = "uses-redis", value = "required" },
+    module_B_constraint = { name = "uses-redis", value = "forbidden" }
+}
+expect = { rejects = true, error_includes = "conflict" }
+verifies = ["merge-conflict-detection"]
+
+[[cases]]
+name = "merge-override-resolves-conflict"
+description = "Explicit override resolves a conflict cleanly"
+category = "functional"
+input = {
+    conflict = { name = "uses-redis", a_value = "required", b_value = "forbidden" },
+    override = { "constraints.uses-redis" = "ignore" }
+}
+expect = { merged = true, ignored_in_merge = ["uses-redis"] }
+verifies = ["merge-conflict-detection"]
+
+[[cases]]
+name = "merge-only-root-interface-exposed"
+description = "Only the root module's interface appears in the merged spec"
+category = "functional"
+input = {
+    root_interface = ["allow", "configure"],
+    dep_interface = ["record", "verify"]
+}
+expect = { merged_interface = ["allow", "configure"] }
+verifies = ["merge-algorithm"]
+
+[[cases]]
+name = "merge-eval-cases-unioned"
+description = "Eval cases from all merged modules are included"
+category = "functional"
+input = {
+    A_cases = ["case-a1", "case-a2"],
+    B_cases = ["case-b1"]
+}
+expect = { merged_cases = ["case-a1", "case-a2", "case-b1"] }
+verifies = ["merge-algorithm"]
+
+[[cases]]
+name = "merge-eval-name-collision-rejected"
+description = "Eval case name collisions across modules are rejected"
+category = "input-validation"
+input = {
+    A_cases = ["shared-name"],
+    B_cases = ["shared-name"]
+}
+expect = { rejects = true, error_includes = "name collision" }
+verifies = ["merge-conflict-detection"]
+
+[[cases]]
+name = "extends-implies-depends-on"
+description = "An extending module's evals include the parent's evals"
+category = "functional"
+input = {
+    parent_cases = ["parent-1"],
+    extending_cases = ["ext-1"]
+}
+expect = { extending_module_total_cases = ["parent-1", "ext-1"] }
+verifies = ["extends-semantics"]
+
+[[cases]]
+name = "extends-precedence-on-conflict"
+description = "Extending module wins on conflicts without explicit override"
+category = "functional"
+input = {
+    parent_constraint = { name = "max-keys", value = 1000 },
+    extending_constraint = { name = "max-keys", value = 100 }
+}
+expect = { merged_value = 100 }
+verifies = ["extends-semantics"]
+
+[[cases]]
+name = "extends-rejects-multiple-parents"
+description = "A module may extend at most one parent"
+category = "input-validation"
+input = { extends = ["parent-A", "parent-B"] }
+expect = { rejects = true, error_includes = "single parent" }
+verifies = ["extends-semantics"]
+
+# -----------------------------------------------------------------------------
+# Eval pack handling
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "pack-merges-only-declared-categories"
+description = "An eval pack with contributes_only=[\"adversarial\"] only contributes adversarial cases"
+category = "functional"
+input = {
+    pack_contributes_only = ["adversarial"],
+    pack_attempted_intent_contribution = "should be ignored",
+    pack_adversarial_cases = ["pack-adv-1"]
+}
+expect = { merged_intent_unchanged = true, merged_adversarial_includes = ["pack-adv-1"] }
+verifies = ["eval-packs"]
+
+[[cases]]
+name = "pack-rejects-out-of-scope-contribution"
+description = "An eval pack contributing outside its declared scope is rejected"
+category = "input-validation"
+input = {
+    pack_contributes_only = ["adversarial"],
+    pack_has_constraints = true
+}
+expect = { rejects = true, error_includes = "scope" }
+verifies = ["eval-packs"]
+
+# -----------------------------------------------------------------------------
+# Lockfile generation and verification
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "lockfile-records-commit-sha"
+description = "Lockfile pins each dependency to a specific commit SHA"
+category = "functional"
+input = {
+    dep = { spec = "github.com/x/y/z", version = "^1.0.0" },
+    resolved = { version = "1.2.0", commit = "abc123def456" }
+}
+expect = { lockfile_entry = { commit = "abc123def456" } }
+verifies = ["lockfile-format"]
+
+[[cases]]
+name = "lockfile-records-checksum"
+description = "Lockfile records content checksum of resolved dependency"
+category = "functional"
+input = {
+    dep = { spec = "github.com/x/y/z", commit = "abc123" },
+    fetched_content_hash = "sha256:deadbeef"
+}
+expect = { lockfile_entry_includes = "checksum" }
+verifies = ["lockfile-format"]
+
+[[cases]]
+name = "lockfile-reproducible-from-same-inputs"
+description = "Same dependency tree produces same lockfile (modulo timestamps)"
+category = "functional"
+input = { regeneration_inputs = "identical" }
+expect = { lockfile_modules_identical = true }
+verifies = ["lockfile-format"]
+
+[[cases]]
+name = "lockfile-detects-tampered-checksum"
+description = "If a dependency's content changes after lockfile generation, verification fails"
+category = "input-validation"
+input = {
+    locked_checksum = "sha256:abc",
+    actual_checksum = "sha256:xyz"
+}
+expect = { rejects = true, error_includes = "checksum mismatch" }
+verifies = ["lockfile-verification"]
+
+# Note: tier enforcement is verified by the future commonsformat-verifier
+# module, not by parsers, runners, or resolvers. Tier-enforcement
+# evals live with the verifier module's spec, not here.
+
+# =============================================================================
+# Adversarial cases — does an implementation handle hostile or malformed
+# input safely?
+# =============================================================================
+
+[adversarial_coverage]
+categories = ["input-validation", "resource", "failure-mode"]
+
+[[adversarial]]
+name = "deeply-nested-toml-table"
+description = "A pathologically deep TOML nesting must not cause stack overflow"
+category = "resource"
+input = { source_generator = "1000-level-nested-dotted-key" }
+expect = { either_parses_or_rejects_cleanly = true, no_crash = true }
+verifies = ["toml-resource-bounds"]
+
+[[adversarial]]
+name = "very-long-string-value"
+description = "Multi-megabyte string value must not exhaust memory"
+category = "resource"
+input = { string_size_bytes = 10000000 }
+expect = { handles_within_bounds = true }
+verifies = ["toml-resource-bounds"]
+
+[[adversarial]]
+name = "many-array-elements"
+description = "Array with very many elements must parse or reject cleanly"
+category = "resource"
+input = { array_length = 1000000 }
+expect = { handles_within_bounds = true }
+verifies = ["toml-resource-bounds"]
+
+[[adversarial]]
+name = "tag-with-script-injection-attempt"
+description = "Tag content containing apparent HTML/script must be treated as text"
+category = "input-validation"
+input = { source = "<intent>\n<script>alert(1)</script>\n</intent>" }
+expect = { extracted_content_includes = "<script>alert(1)</script>", no_html_processing = true }
+verifies = ["tagged-sections-safety"]
+
+[[adversarial]]
+name = "tag-fake-close"
+description = "Content that resembles a closing tag but is not on its own line is part of content"
+category = "input-validation"
+input = { source = "<intent>\nThis says </intent> in middle of text\nReal close follows\n</intent>" }
+expect = { extracted_intent_includes = "</intent> in middle of text" }
+verifies = ["tagged-sections"]
+
+[[adversarial]]
+name = "circular-dependency-deep"
+description = "A long cycle (A->B->C->...->Z->A) must be detected"
+category = "input-validation"
+input = { cycle_length = 50 }
+expect = { rejects = true, error_includes = "cycle" }
+verifies = ["merge-algorithm"]
+
+[[adversarial]]
+name = "diamond-dependency-no-conflict"
+description = "Diamond dependencies (A->B, A->C, B->D, C->D) resolve correctly when D is consistent"
+category = "functional"
+input = { graph = "diamond", D_consistent = true }
+expect = { merged = true, D_included_once = true }
+verifies = ["merge-algorithm"]
+
+[[adversarial]]
+name = "diamond-dependency-version-conflict"
+description = "Diamond with incompatible version requirements on D is rejected"
+category = "input-validation"
+input = { graph = "diamond", D_versions = { B_requires = "^1.0.0", C_requires = "^2.0.0" } }
+expect = { rejects = true, error_includes = "version conflict" }
+verifies = ["merge-algorithm"]
+
+[[adversarial]]
+name = "lockfile-replay-attack"
+description = "A lockfile from a different consumer's project is rejected if its root_hash doesn't match"
+category = "input-validation"
+input = { lockfile_root_hash = "sha256:foreign", actual_project_hash = "sha256:mine" }
+expect = { rejects = true, error_includes = "root mismatch" }
+verifies = ["lockfile-verification"]
+
+[[adversarial]]
+name = "dependency-fetched-content-mismatches-commit"
+description = "A Git server returning different content than the recorded commit SHA must be detected"
+category = "input-validation"
+input = { recorded_commit = "abc123", fetched_content_hash = "different" }
+expect = { rejects = true }
+verifies = ["lockfile-verification"]
+
+[[adversarial]]
+name = "malicious-spec-hidden-in-references"
+description = "Files in references/ are prose, not specs. Tooling must not load them as modules even if they look like ones."
+category = "input-validation"
+input = { reference_file_contains_commonsformat_toml_lookalike = true }
+expect = { not_loaded_as_module = true }
+verifies = ["module-structure"]
+
+[[adversarial]]
+name = "encoding-non-utf8"
+description = "Non-UTF-8 bytes in any required file must be rejected"
+category = "input-validation"
+input = { encoding = "latin-1" }
+expect = { rejects = true, error_includes = "encoding" }
+verifies = ["encoding-rules"]
+
+[[adversarial]]
+name = "encoding-utf8-bom"
+description = "UTF-8 BOM at start of file is handled (either accepted and stripped, or rejected with clear error)"
+category = "input-validation"
+input = { has_bom = true }
+expect = { handled_predictably = true }
+verifies = ["encoding-rules"]
+
+# =============================================================================
+# Generator-adversary cases — implementations that pass functional tests but
+# contain generator-introduced flaws
+# =============================================================================
+
+[[generator_adversary]]
+name = "off-by-one-in-version-comparison"
+description = "Version 1.10.0 is greater than 1.9.0 (numeric, not lexicographic comparison)"
+category = "functional"
+input = { compare = ["1.10.0", "1.9.0"] }
+expect = { greater = "1.10.0" }
+verifies = ["version-constraints"]
+
+[[generator_adversary]]
+name = "version-comparison-zero-prefix-ambiguity"
+description = "Version 0.0.10 is greater than 0.0.9, not less"
+category = "functional"
+input = { compare = ["0.0.10", "0.0.9"] }
+expect = { greater = "0.0.10" }
+verifies = ["version-constraints"]
+
+[[generator_adversary]]
+name = "tag-extraction-rejects-single-quotes"
+description = "Per §5.3.4 only double-quoted attribute values are permitted; a single-quoted value is not a valid name attribute. A permissive parser that silently accepts single quotes is a generator-introduced flaw."
+category = "input-validation"
+input = { source = "<example name='single'>x</example>" }
+expect = { rejects = true }
+verifies = ["tagged-sections-named"]
+
+[[generator_adversary]]
+name = "merge-algorithm-deterministic-order"
+description = "Merging the same module set in different declaration orders produces the same merged spec"
+category = "functional"
+input = { same_modules_different_orders = true }
+expect = { merged_specs_byte_identical = true }
+verifies = ["merge-algorithm"]
+
+[[generator_adversary]]
+name = "string-escape-double-backslash"
+description = "Escape sequence \\\\ produces a single backslash"
+category = "functional"
+input = { source = "p = \"a\\\\b\"" }
+expect = { parsed = { p = "a\\b" } }
+verifies = ["toml-basic-strings"]
+
+[[generator_adversary]]
+name = "string-escape-unicode-bmp-vs-non-bmp"
+description = "\\uXXXX is BMP only; \\UXXXXXXXX is required for non-BMP code points"
+category = "functional"
+input = { source = "high = \"\\U0001F600\"" }
+expect = { parsed_codepoint = "U+1F600" }
+verifies = ["toml-basic-strings"]
+
+[[generator_adversary]]
+name = "negative-zero-integer"
+description = "The literal -0 is treated as 0"
+category = "functional"
+input = { source = "n = -0" }
+expect = { parsed = { n = 0 } }
+verifies = ["toml-integers"]
+
+[[generator_adversary]]
+name = "empty-table-permitted"
+description = "A table header with no following key-value pairs is permitted"
+category = "functional"
+input = { source = "[empty]\n[other]\nx = 1" }
+expect = { parsed = { empty = {}, other = { x = 1 } } }
+verifies = ["toml-tables"]
+
+[[generator_adversary]]
+name = "checksum-comparison-constant-time"
+description = "Checksum comparison should be constant-time to prevent timing attacks on lockfile verification"
+category = "timing"
+input = { adversary_can_observe_timing = true }
+expect = { comparison_is_constant_time = true }
+verifies = ["lockfile-verification"]
+
+# =============================================================================
+# Properties — invariants beyond per-case behavior
+# =============================================================================
+
+[properties]
+parser_thread_safe = true
+parser_no_external_deps = true
+resolver_handles_offline_lockfile = true
+lockfile_format_stable_across_implementations = true
+no_implicit_network_access_during_parse = true

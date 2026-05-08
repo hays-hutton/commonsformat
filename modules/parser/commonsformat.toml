@@ -1,0 +1,17 @@
+commonsformat = "0.1"
+name = "commonsformat-parser"
+version = "0.1.1"
+description = """
+A parser for Commons Format modules. Reads a module directory from disk and \
+produces a structured representation of its contents. Verifies that the \
+module conforms to the format's structural and encoding requirements."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+[[depends_on]]
+spec = "github.com/commonsformat/commonsformat-format"
+version = "^0.1.2"

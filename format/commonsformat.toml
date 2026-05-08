@@ -1,0 +1,21 @@
+commonsformat = "0.1"
+name = "commonsformat-format"
+version = "0.1.7"
+description = """
+The Commons Format format itself, specified as a Commons Format module. Defines how \
+modules are structured, how machine-readable files are encoded, how prose and \
+tagged sections are extracted, how evals declare contracts, how dependencies \
+merge into virtual specs, and how implementations are verified against \
+deployment tiers.
+
+This module bootstraps from itself with no dependencies. A consumer reading \
+this module can produce a conformant Commons Format implementation in any target \
+language using the prose and eval suite alone."""
+
+license = "MPL-2.0"
+authors = [
+    { name = "Commons Format Working Group" },
+]
+verifies = "./evals.toml"
+
+# This module declares no depends_on. It is the seed.

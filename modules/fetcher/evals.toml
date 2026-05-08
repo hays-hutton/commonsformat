@@ -1,0 +1,238 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-fetcher"
+target_version = "^0.1.0"
+
+# This eval suite tests the fetcher with mock Git endpoints. Real
+# network access is not part of conformance testing — what matters
+# is that the fetcher correctly issues requests and processes
+# responses against a known mock surface.
+
+# -----------------------------------------------------------------------------
+# URL parsing and request construction
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "parses-github-url"
+description = "Parse a github.com URL with owner, repo, path, and ref"
+category = "functional"
+input = { url = "github.com/jane/specs/rate-limiting@v1.2.0" }
+expect = { parsed = { host = "github.com", owner = "jane", repo = "specs", path = "rate-limiting", ref = "v1.2.0" } }
+
+[[cases]]
+name = "parses-url-with-empty-path"
+description = "Parse a URL where the module is at the repository root"
+category = "functional"
+input = { url = "github.com/jane/format-spec@v0.1.0" }
+expect = { parsed = { path = "" } }
+
+[[cases]]
+name = "parses-url-with-nested-path"
+description = "Parse a URL where the module path has multiple segments"
+category = "functional"
+input = { url = "github.com/jane/specs/network/rate-limiting@v1.0.0" }
+expect = { parsed = { path = "network/rate-limiting" } }
+
+[[cases]]
+name = "parses-url-with-commit-sha"
+description = "Parse a URL with a commit SHA reference"
+category = "functional"
+input = { url = "github.com/jane/specs/rate-limiting@a3f9c2d4e5" }
+expect = { parsed = { ref = "a3f9c2d4e5", ref_kind = "commit_or_unresolved" } }
+
+[[cases]]
+name = "parses-gitlab-url"
+description = "Parse a non-github host URL"
+category = "functional"
+input = { url = "gitlab.com/team/specs/auth@v2.0.0" }
+expect = { parsed = { host = "gitlab.com" } }
+
+[[cases]]
+name = "rejects-malformed-url"
+description = "URLs without required components are rejected"
+category = "input-validation"
+input = { url = "not-a-real-url" }
+expect = { rejects = true }
+
+# -----------------------------------------------------------------------------
+# Reference resolution
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "tag-resolves-to-commit"
+description = "Fetching by tag returns the resolved commit SHA"
+category = "functional"
+input = { url = "fixture://repo/jane/specs/rate-limiting@v1.0.0", mock_v1_0_0_sha = "abc123" }
+expect = { resolved_commit = "abc123" }
+
+[[cases]]
+name = "branch-resolves-to-head-commit"
+description = "Fetching by branch resolves to the current head SHA"
+category = "functional"
+input = { url = "fixture://repo/jane/specs/rate-limiting@main", mock_main_head = "def456" }
+expect = { resolved_commit = "def456" }
+
+[[cases]]
+name = "commit-sha-fetches-exact"
+description = "Fetching by commit SHA returns content at that commit"
+category = "functional"
+input = { url = "fixture://repo/jane/specs/rate-limiting@a3f9c2d4e5" }
+expect = { resolved_commit = "a3f9c2d4e5", content_matches_commit = true }
+
+[[cases]]
+name = "always-reports-resolved-sha"
+description = "Every successful fetch reports the resolved commit SHA, regardless of input reference type"
+category = "interface"
+input = { fetch_succeeds = true }
+expect = { result_has_field = "resolved_commit" }
+
+# -----------------------------------------------------------------------------
+# Content retrieval
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "returns-module-files"
+description = "Returns the files at the specified module path"
+category = "interface"
+input = { url = "fixture://repo/jane/specs/rate-limiting@v1.0.0" }
+expect = { returns_files = ["commonsformat.toml", "commonsformat.md", "evals.toml", "LICENSE"] }
+
+[[cases]]
+name = "returns-references-directory-contents"
+description = "Returns files in references/ if present"
+category = "interface"
+input = { url = "fixture://repo/jane/specs/rate-limiting@v1.0.0", has_references_dir = true }
+expect = { returns_files_under = "references/" }
+
+[[cases]]
+name = "limits-to-module-path"
+description = "Does not return files outside the specified module path"
+category = "interface"
+input = { url = "fixture://repo/jane/specs/rate-limiting@v1.0.0", repo_has_other_modules = true }
+expect = { does_not_return_files_outside = "rate-limiting/" }
+
+[[cases]]
+name = "returns-bytes-not-parsed-content"
+description = "Returned content is raw bytes, not parsed structures"
+category = "interface"
+input = { url = "fixture://repo/jane/specs/rate-limiting@v1.0.0" }
+expect = { content_is_raw_bytes = true }
+
+# -----------------------------------------------------------------------------
+# Error reporting
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "repo-not-found-error"
+description = "A repository that doesn't exist produces a structured fetch error"
+category = "input-validation"
+input = { url = "fixture://nonexistent-repo@v1.0.0" }
+expect = { rejects = true, error_kind = "repo_not_found" }
+
+[[cases]]
+name = "ref-not-found-error"
+description = "A reference that doesn't exist in the repository produces a structured error"
+category = "input-validation"
+input = { url = "fixture://repo/jane/specs/rate-limiting@v999.0.0" }
+expect = { rejects = true, error_kind = "ref_not_found" }
+
+[[cases]]
+name = "module-path-not-found-error"
+description = "A path that doesn't exist at the specified ref produces a structured error"
+category = "input-validation"
+input = { url = "fixture://repo/jane/specs/nonexistent-module@v1.0.0" }
+expect = { rejects = true, error_kind = "path_not_found" }
+
+[[cases]]
+name = "network-failure-error"
+description = "Network failure during fetch produces a structured error, not a crash"
+category = "failure-mode"
+input = { network = "unreachable" }
+expect = { rejects = true, error_kind_includes = "network" }
+
+# -----------------------------------------------------------------------------
+# Caching (optional but described)
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "cached-fetch-by-sha-no-network"
+description = "Fetching the same URL+SHA twice may use cache without network access"
+category = "interface"
+input = { fetch_twice_same_sha = true, network_after_first = "blocked" }
+expect = { second_fetch_succeeds = true }
+
+# -----------------------------------------------------------------------------
+# Adversarial — bounded resource use, hostile remote content
+# -----------------------------------------------------------------------------
+
+[adversarial_coverage]
+categories = ["resource", "input-validation", "failure-mode"]
+
+[[adversarial]]
+name = "huge-module-bounded-fetch"
+description = "Fetching a module that's much larger than expected does not exhaust local resources"
+category = "resource"
+input = { mock_module_size_mb = 1000 }
+expect = { either_succeeds_or_aborts_with_error = true, no_unbounded_growth = true }
+
+[[adversarial]]
+name = "tag-moved-since-lockfile"
+description = "A tag that now resolves to a different commit than recorded is a fetcher concern only insofar as it reports the new SHA truthfully"
+category = "input-validation"
+input = { tag_was = "abc123", tag_now = "xyz789" }
+expect = { resolved_commit = "xyz789" }
+
+[[adversarial]]
+name = "ref-indirection-bounded"
+description = "A tag pointing at a tag pointing at a tag is resolved or rejected within bounded steps"
+category = "resource"
+input = { tag_chain_length = 100 }
+expect = { resolves_or_rejects_within_steps = 10 }
+
+[[adversarial]]
+name = "redirect-loop-detected"
+description = "A repository redirect loop is detected and aborted"
+category = "failure-mode"
+input = { http_redirects = "loop" }
+expect = { rejects = true }
+
+[[adversarial]]
+name = "fetcher-does-not-execute-fetched-content"
+description = "Fetched content is never executed, even if it appears to be a script"
+category = "input-validation"
+input = { module_contains = "executable-script" }
+expect = { script_not_executed = true }
+
+# -----------------------------------------------------------------------------
+# Generator-adversary
+# -----------------------------------------------------------------------------
+
+[[generator_adversary]]
+name = "url-parsing-handles-trailing-slash"
+description = "URLs with and without trailing slashes parse equivalently"
+category = "functional"
+input = { urls = ["github.com/jane/specs@v1.0", "github.com/jane/specs/@v1.0"] }
+expect = { parse_results_equivalent = true }
+
+[[generator_adversary]]
+name = "version-tag-prefix-handled"
+description = "Tags like v1.0.0 and 1.0.0 are both recognized as version tags"
+category = "functional"
+input = { tags = ["v1.0.0", "1.0.0"] }
+expect = { both_resolvable = true }
+
+[[generator_adversary]]
+name = "case-sensitivity-of-paths"
+description = "Path matching follows the host's filesystem semantics (typically case-sensitive on most hosts)"
+category = "functional"
+input = { url_case = "varies" }
+expect = { matches_host_semantics = true }
+
+# -----------------------------------------------------------------------------
+# Properties
+# -----------------------------------------------------------------------------
+
+[properties]
+fetcher_does_not_parse = true
+fetcher_does_not_execute_content = true
+returns_resolved_sha_always = true
+authentication_outside_fetcher_scope = true

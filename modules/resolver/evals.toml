@@ -1,0 +1,387 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-resolver"
+target_version = "^0.1.0"
+
+# This eval suite tests the resolver as a component on synthetic
+# module graphs. Inputs describe a graph of modules and their
+# dependencies; expected outputs describe properties of the merged
+# virtual spec. The resolver receives modules pre-loaded; fetching
+# is not part of these cases.
+
+# -----------------------------------------------------------------------------
+# Walking the dependency graph
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "no-dependencies-merges-root-only"
+description = "A module with no dependencies merges to itself"
+category = "functional"
+input = { graph = { root = "A" }, A_dependencies = [] }
+expect = { merged_modules = ["A"] }
+
+[[cases]]
+name = "single-dependency-included"
+description = "A module's single dependency is included in the merge"
+category = "functional"
+input = { graph = { root = "A" }, A_dependencies = ["B"] }
+expect = { merged_modules_set = ["A", "B"] }
+
+[[cases]]
+name = "transitive-dependencies-included"
+description = "Transitive dependencies (A→B→C) are all reached"
+category = "functional"
+input = { graph = "A->B->C" }
+expect = { merged_modules_set = ["A", "B", "C"] }
+
+[[cases]]
+name = "shared-transitive-dependency-included-once"
+description = "A diamond (A→B, A→C, B→D, C→D) includes D exactly once"
+category = "functional"
+input = { graph = "diamond-ABCD" }
+expect = { merged_modules_count_D = 1 }
+
+[[cases]]
+name = "topological-order-leaves-first"
+description = "The merge processes contributions in topological order, leaves first"
+category = "functional"
+input = { graph = "A->B->C", merge_order_observable = true }
+expect = { processing_order = ["C", "B", "A"] }
+
+# -----------------------------------------------------------------------------
+# Cycle detection
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "self-cycle-detected"
+description = "A module declaring itself as a dependency is rejected as a cycle"
+category = "input-validation"
+input = { graph = { A_dependencies = ["A"] } }
+expect = { rejects = true, error_kind = "cycle" }
+
+[[cases]]
+name = "two-step-cycle-detected"
+description = "A→B→A is detected as a cycle"
+category = "input-validation"
+input = { graph = "A->B->A" }
+expect = { rejects = true, error_kind = "cycle" }
+
+[[cases]]
+name = "long-cycle-detected"
+description = "A long cycle (50+ modules) is detected"
+category = "input-validation"
+input = { graph = "long-cycle", cycle_length = 50 }
+expect = { rejects = true, error_kind = "cycle" }
+
+# -----------------------------------------------------------------------------
+# Version constraint resolution
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "selects-highest-compatible-version"
+description = "Given multiple available versions of a dependency, the highest matching the constraint is selected"
+category = "functional"
+input = { constraint = "^1.0.0", available = ["1.0.0", "1.5.0", "1.9.3"] }
+expect = { selected = "1.9.3" }
+
+[[cases]]
+name = "respects-major-boundary"
+description = "Caret constraints do not cross major version boundary"
+category = "functional"
+input = { constraint = "^1.0.0", available = ["1.5.0", "2.0.0"] }
+expect = { selected = "1.5.0" }
+
+[[cases]]
+name = "version-conflict-across-paths"
+description = "If two paths require incompatible versions of the same dependency, resolution fails"
+category = "input-validation"
+input = { B_requires_D = "^1.0.0", C_requires_D = "^2.0.0" }
+expect = { rejects = true, error_kind = "version_conflict" }
+
+# -----------------------------------------------------------------------------
+# Section merging
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "intents-concatenated-with-attribution"
+description = "Intent sections from all modules are present, attributed to source"
+category = "functional"
+input = {
+    A_intent = "build a thing",
+    B_intent = "support the thing"
+}
+expect = { merged_intent_includes = ["build a thing", "support the thing"], attributions_present = true }
+
+[[cases]]
+name = "constraints-unioned-by-name"
+description = "Constraints from different modules with different names are unioned"
+category = "functional"
+input = {
+    A_constraints = ["c-a-1"],
+    B_constraints = ["c-b-1"]
+}
+expect = { merged_constraints_set = ["c-a-1", "c-b-1"] }
+
+[[cases]]
+name = "anti-patterns-unioned-deduplicated"
+description = "Anti-patterns are unioned with text-equivalent duplicates removed"
+category = "functional"
+input = {
+    A_avoid = ["no-globals"],
+    B_avoid = ["no-globals", "no-magic"]
+}
+expect = { merged_avoid_set = ["no-globals", "no-magic"] }
+
+[[cases]]
+name = "only-root-interface-exposed"
+description = "Only the root module's interface appears in the merged spec"
+category = "functional"
+input = {
+    root_interface = ["allow", "configure"],
+    dep_interface = ["record"]
+}
+expect = { merged_interface = ["allow", "configure"] }
+
+[[cases]]
+name = "eval-cases-unioned-by-name"
+description = "Eval cases from all modules are unioned by name"
+category = "functional"
+input = {
+    A_cases = ["case-a-1", "case-a-2"],
+    B_cases = ["case-b-1"]
+}
+expect = { merged_cases_set = ["case-a-1", "case-a-2", "case-b-1"] }
+
+[[cases]]
+name = "adversarial-coverage-unioned"
+description = "Adversarial coverage categories from all modules are unioned"
+category = "functional"
+input = {
+    A_coverage = ["timing"],
+    B_coverage = ["input-validation"]
+}
+expect = { merged_coverage_set = ["timing", "input-validation"] }
+
+# -----------------------------------------------------------------------------
+# Conflict detection
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "constraint-name-collision-conflict"
+description = "Two modules with same-named constraints having different content conflict"
+category = "input-validation"
+input = {
+    A_constraint = { name = "uses-redis", value = "required" },
+    B_constraint = { name = "uses-redis", value = "forbidden" }
+}
+expect = { rejects = true, error_kind = "conflict", conflict_in = "constraints.uses-redis" }
+
+[[cases]]
+name = "eval-name-collision-conflict"
+description = "Two modules with same-named eval cases conflict"
+category = "input-validation"
+input = {
+    A_cases = ["shared-name"],
+    B_cases = ["shared-name"]
+}
+expect = { rejects = true, error_kind = "conflict" }
+
+[[cases]]
+name = "property-value-conflict"
+description = "Same-named property with different values conflicts"
+category = "input-validation"
+input = {
+    A_property = { name = "thread_safe", value = true },
+    B_property = { name = "thread_safe", value = false }
+}
+expect = { rejects = true, error_kind = "conflict" }
+
+[[cases]]
+name = "example-name-collision-conflict"
+description = "Same-named examples from different modules conflict"
+category = "input-validation"
+input = {
+    A_example_names = ["basic"],
+    B_example_names = ["basic"]
+}
+expect = { rejects = true, error_kind = "conflict" }
+
+[[cases]]
+name = "conflict-report-includes-provenance"
+description = "Conflict reports identify which modules contributed conflicting elements"
+category = "interface"
+input = { conflict_between = ["module-A", "module-B"] }
+expect = { error_includes = ["module-A", "module-B"] }
+
+# -----------------------------------------------------------------------------
+# Override application
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "override-ignore-suppresses-element"
+description = "An override of 'ignore' removes the dependency's element from the merge"
+category = "functional"
+input = {
+    dep_constraint = { name = "uses-redis" },
+    override = { "constraints.uses-redis" = "ignore" }
+}
+expect = { uses_redis_in_merged = false, override_recorded = true }
+
+[[cases]]
+name = "override-literal-replaces-value"
+description = "An override with a literal value replaces the conflicting element"
+category = "functional"
+input = {
+    dep_property = { name = "max_connections", value = 100 },
+    override = { "properties.max_connections" = 50 }
+}
+expect = { merged_max_connections = 50, override_recorded = true }
+
+[[cases]]
+name = "override-resolves-conflict"
+description = "An override resolves what would otherwise be a conflict"
+category = "functional"
+input = {
+    A_constraint = { name = "uses-redis", value = "required" },
+    B_constraint_overridden = { name = "uses-redis", override = "ignore" }
+}
+expect = { merge_succeeds = true }
+
+[[cases]]
+name = "overrides-recorded-in-output"
+description = "Applied overrides appear in the merge result for auditing"
+category = "interface"
+input = { overrides_applied = 3 }
+expect = { merge_result_overrides_count = 3 }
+
+# -----------------------------------------------------------------------------
+# Extension semantics
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "extends-includes-parent-evals"
+description = "Extending a module merges in the parent's evals"
+category = "functional"
+input = {
+    parent_cases = ["parent-1", "parent-2"],
+    extending_cases = ["ext-1"]
+}
+expect = { extending_merged_cases_set = ["parent-1", "parent-2", "ext-1"] }
+
+[[cases]]
+name = "extends-precedence-on-conflict"
+description = "Extending module wins on conflicts without explicit override"
+category = "functional"
+input = {
+    parent_constraint = { name = "max-keys", value = 1000 },
+    extending_constraint = { name = "max-keys", value = 100 }
+}
+expect = { merged_max_keys = 100, no_conflict_error = true }
+
+[[cases]]
+name = "multiple-parents-rejected"
+description = "A module declaring extends with multiple parents is rejected"
+category = "input-validation"
+input = { extends = ["parent-A", "parent-B"] }
+expect = { rejects = true, error_kind = "multiple_parents" }
+
+# -----------------------------------------------------------------------------
+# Determinism
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "deterministic-merge-output"
+description = "Merging the same graph twice produces byte-identical merged specs"
+category = "functional"
+input = { graph = "fixture-A", merge_count = 2 }
+expect = { merged_specs_byte_identical = true }
+
+[[cases]]
+name = "declaration-order-irrelevant"
+description = "Declaration order of dependencies does not affect the merged spec"
+category = "functional"
+input = { same_deps_different_orders = ["[B,C,D]", "[D,C,B]", "[C,B,D]"] }
+expect = { merged_specs_all_byte_identical = true }
+
+# -----------------------------------------------------------------------------
+# Adversarial — pathological inputs
+# -----------------------------------------------------------------------------
+
+[adversarial_coverage]
+categories = ["input-validation", "resource"]
+
+[[adversarial]]
+name = "very-deep-graph"
+description = "A linear dependency chain of 1000 modules resolves without stack issues"
+category = "resource"
+input = { graph = "linear-chain", length = 1000 }
+expect = { resolves = true, within_resource_bounds = true }
+
+[[adversarial]]
+name = "very-wide-graph"
+description = "A root with 1000 direct dependencies resolves within bounds"
+category = "resource"
+input = { graph = "fan-out", count = 1000 }
+expect = { resolves = true, within_resource_bounds = true }
+
+[[adversarial]]
+name = "merge-output-bounded-relative-to-input"
+description = "Merged spec size does not exceed a configurable multiple of total input size"
+category = "resource"
+input = { input_total_size_bytes = 100000, max_output_multiplier = 10 }
+expect = { merged_spec_size_lt = 1000000 }
+
+[[adversarial]]
+name = "obscured-cycle-detected"
+description = "A cycle hidden behind several layers of indirection is still detected"
+category = "input-validation"
+input = { graph = "indirect-cycle", indirection_depth = 20 }
+expect = { rejects = true, error_kind = "cycle" }
+
+[[adversarial]]
+name = "override-cannot-hide-its-application"
+description = "An override that resolves a conflict is recorded in the merge output and cannot be silently applied"
+category = "input-validation"
+input = { override_attempts_silent = true }
+expect = { override_visible_in_output = true }
+
+# -----------------------------------------------------------------------------
+# Generator-adversary
+# -----------------------------------------------------------------------------
+
+[[generator_adversary]]
+name = "merge-not-just-concatenation"
+description = "Merging is union with conflict detection, not naive concatenation that produces duplicates"
+category = "functional"
+input = { same_constraint_in_A_and_B_text_equivalent = true }
+expect = { constraint_appears_once_in_merge = true }
+
+[[generator_adversary]]
+name = "topological-order-stable-with-ties"
+description = "When multiple valid topological orders exist, the resolver picks deterministically (e.g., alphabetical by module name)"
+category = "functional"
+input = { graph = "ties-possible" }
+expect = { order_stable_across_runs = true }
+
+[[generator_adversary]]
+name = "version-comparison-uses-numeric-not-lexicographic"
+description = "Version 1.10.0 selected over 1.9.0 (1.10 > 1.9 numerically)"
+category = "functional"
+input = { available = ["1.9.0", "1.10.0"], constraint = "^1.0.0" }
+expect = { selected = "1.10.0" }
+
+[[generator_adversary]]
+name = "empty-merge-fields-handled"
+description = "A module with no constraints, no avoid, no examples, etc. merges cleanly"
+category = "functional"
+input = { module_has_only_intent = true }
+expect = { merge_succeeds = true }
+
+# -----------------------------------------------------------------------------
+# Properties
+# -----------------------------------------------------------------------------
+
+[properties]
+resolver_does_not_fetch = true
+resolver_does_not_parse = true
+merge_output_deterministic = true
+overrides_always_visible_in_output = true

@@ -1,0 +1,246 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-eval-runner"
+target_version = "^0.1.0"
+
+# This eval suite tests the runner as a component. The runner is
+# verified by giving it known eval cases and known implementations
+# (some that should pass, some that should fail) and checking that
+# the runner reports the expected results.
+
+# -----------------------------------------------------------------------------
+# Basic execution
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "runs-single-passing-case"
+description = "A single case the implementation satisfies is reported as passed"
+category = "interface"
+input = {
+    cases = [{ name = "c1", category = "functional", input = { x = 1 }, expect = { y = 2 } }],
+    impl_returns = { y = 2 }
+}
+expect = { results = [{ name = "c1", status = "pass" }] }
+
+[[cases]]
+name = "runs-single-failing-case"
+description = "A single case the implementation does not satisfy is reported as failed"
+category = "interface"
+input = {
+    cases = [{ name = "c1", category = "functional", input = { x = 1 }, expect = { y = 2 } }],
+    impl_returns = { y = 99 }
+}
+expect = { results = [{ name = "c1", status = "fail" }] }
+
+[[cases]]
+name = "runs-multiple-cases-independently"
+description = "Multiple cases run independently; one failing does not affect others"
+category = "interface"
+input = {
+    cases = [
+        { name = "c1", category = "functional", input = {}, expect = { ok = true } },
+        { name = "c2", category = "functional", input = {}, expect = { ok = true } },
+        { name = "c3", category = "functional", input = {}, expect = { ok = true } }
+    ],
+    impl_results = [{ ok = true }, { ok = false }, { ok = true }]
+}
+expect = { results_statuses = ["pass", "fail", "pass"] }
+
+[[cases]]
+name = "results-in-suite-order"
+description = "Results are reported in the order cases appear in the suite"
+category = "interface"
+input = {
+    cases = [
+        { name = "alpha", category = "functional", input = {}, expect = {} },
+        { name = "beta", category = "functional", input = {}, expect = {} },
+        { name = "gamma", category = "functional", input = {}, expect = {} }
+    ]
+}
+expect = { result_names_in_order = ["alpha", "beta", "gamma"] }
+
+# -----------------------------------------------------------------------------
+# Category handling
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "input-validation-pass-on-rejection"
+description = "An input-validation case passes when the implementation rejects as expected"
+category = "interface"
+input = {
+    case = { name = "c1", category = "input-validation", input = { bad = true }, expect = { rejects = true } },
+    impl_rejects = true
+}
+expect = { result = { status = "pass" } }
+
+[[cases]]
+name = "input-validation-fail-on-acceptance"
+description = "An input-validation case fails when the implementation accepts what it should reject"
+category = "interface"
+input = {
+    case = { name = "c1", category = "input-validation", input = { bad = true }, expect = { rejects = true } },
+    impl_rejects = false
+}
+expect = { result = { status = "fail" } }
+
+[[cases]]
+name = "unsupported-category-skipped-explicitly"
+description = "A case with an unsupported category is skipped with explicit indication"
+category = "interface"
+input = {
+    case = { name = "c1", category = "exotic-future-category", input = {}, expect = {} },
+    runner_supports = ["functional", "input-validation", "interface"]
+}
+expect = { result = { status = "skipped", reason_includes = "category" } }
+
+# -----------------------------------------------------------------------------
+# Reporting integrity
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "every-input-case-produces-result"
+description = "Every case in the input produces exactly one result entry"
+category = "interface"
+input = { case_count = 17 }
+expect = { result_count = 17 }
+
+[[cases]]
+name = "no-extra-results-fabricated"
+description = "The runner does not produce results for cases not in the input"
+category = "interface"
+input = { case_names = ["a", "b", "c"] }
+expect = { result_names_set = ["a", "b", "c"] }
+
+[[cases]]
+name = "case-execution-isolated"
+description = "State from one case does not leak into the next"
+category = "interface"
+input = {
+    cases = [
+        { name = "stateful", category = "functional", input = { sets_global = true }, expect = {} },
+        { name = "checks", category = "functional", input = { reads_global = true }, expect = { global_unset = true } }
+    ]
+}
+expect = { result_names_passing = ["checks"] }
+
+# -----------------------------------------------------------------------------
+# Failure detail
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "failure-includes-reason"
+description = "A failed case's result explains why it failed"
+category = "interface"
+input = {
+    case = { name = "c1", category = "functional", input = {}, expect = { x = 5 } },
+    impl_returns = { x = 99 }
+}
+expect = { result = { status = "fail", has_reason = true } }
+
+[[cases]]
+name = "exception-during-case-recorded"
+description = "An exception thrown by the implementation during a case becomes a failure with the exception in the reason"
+category = "interface"
+input = {
+    case = { name = "c1", category = "functional", input = {}, expect = {} },
+    impl_throws = "TypeError: bad"
+}
+expect = { result = { status = "fail", reason_includes = "TypeError" } }
+
+[[cases]]
+name = "exception-not-swallowed-as-pass"
+description = "An exception during execution is never reported as a pass"
+category = "input-validation"
+input = { impl_throws_consistently = true }
+expect = { no_results_with_status = "pass" }
+
+# -----------------------------------------------------------------------------
+# Adversarial — runner integrity under hostile or unusual conditions
+# -----------------------------------------------------------------------------
+
+[adversarial_coverage]
+categories = ["input-validation", "failure-mode"]
+
+[[adversarial]]
+name = "case-that-tries-to-affect-runner-state"
+description = "A case that attempts to mutate runner internal state does not affect subsequent cases"
+category = "input-validation"
+input = { case_attempts_runner_mutation = true }
+expect = { runner_state_unchanged = true, subsequent_cases_unaffected = true }
+
+[[adversarial]]
+name = "implementation-that-takes-forever"
+description = "An implementation that hangs on a case is detected and the case fails or times out, not blocks indefinitely"
+category = "failure-mode"
+input = { impl_hangs_on_case = true }
+expect = { case_completes_with_status = "fail_or_timeout", subsequent_cases_run = true }
+
+[[adversarial]]
+name = "implementation-that-corrupts-input"
+description = "An implementation that mutates its input does not affect the eval suite or other cases"
+category = "input-validation"
+input = { impl_mutates_input = true }
+expect = { eval_suite_unchanged = true }
+
+[[adversarial]]
+name = "fabricated-pass-claim-rejected"
+description = "An implementation claiming pass directly (rather than producing correct output) is not accepted as passing"
+category = "input-validation"
+input = { impl_returns = { status = "pass" }, expected = { actual_field = "value" } }
+expect = { result = { status = "fail" } }
+
+[[adversarial]]
+name = "many-cases-bounded-resource-use"
+description = "Running a suite with very many cases does not exhaust memory; results may be streamed"
+category = "resource"
+input = { case_count = 100000 }
+expect = { completes = true, within_resource_bounds = true }
+
+# -----------------------------------------------------------------------------
+# Generator-adversary — flaws a generator might introduce
+# -----------------------------------------------------------------------------
+
+[[generator_adversary]]
+name = "loose-equality-rejected"
+description = "Comparing { x = 1 } against { x = \"1\" } is a fail, not a pass (no type coercion)"
+category = "functional"
+input = {
+    case = { expect = { x = 1 } },
+    impl_returns = { x = "1" }
+}
+expect = { result = { status = "fail" } }
+
+[[generator_adversary]]
+name = "missing-expected-field-is-failure"
+description = "If expect requires a field the implementation does not return, the case fails"
+category = "functional"
+input = {
+    case = { expect = { x = 1, y = 2 } },
+    impl_returns = { x = 1 }
+}
+expect = { result = { status = "fail", reason_includes = "y" } }
+
+[[generator_adversary]]
+name = "extra-implementation-fields-ignored"
+description = "Implementation returning extra fields beyond what expect specifies does not fail the case"
+category = "functional"
+input = {
+    case = { expect = { x = 1 } },
+    impl_returns = { x = 1, extra = "fine" }
+}
+expect = { result = { status = "pass" } }
+
+[[generator_adversary]]
+name = "empty-suite-produces-empty-results"
+description = "An empty eval suite produces an empty results structure, not an error"
+category = "interface"
+input = { cases = [] }
+expect = { results = [], no_error = true }
+
+# -----------------------------------------------------------------------------
+# Properties
+# -----------------------------------------------------------------------------
+
+[properties]
+runner_does_not_modify_eval_suite = true
+runner_results_are_truthful = true
+no_silent_skips = true

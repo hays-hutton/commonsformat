@@ -1,0 +1,159 @@
+commonsformat_evals = "0.1"
+target = "commonsformat-parser"
+target_version = "^0.1.0"
+
+# This eval suite is intentionally narrow. The format-spec module's
+# eval suite already covers TOML subset parsing, Markdown subset
+# parsing, tagged section extraction, module loading, and encoding
+# handling. Those cases apply to any parser conforming to this spec
+# via the dependency on the format-spec module.
+#
+# What this suite adds is interface-level cases: how the parser
+# behaves as a callable component, separately from the format content
+# it processes.
+
+# -----------------------------------------------------------------------------
+# Interface contract
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "load-returns-module-structure"
+description = "Loading a valid module produces a structure with metadata, prose, and (if present) evals fields"
+category = "interface"
+input = { module_path = "fixture://valid-minimal" }
+expect = { has_fields = ["metadata", "prose", "path"] }
+
+[[cases]]
+name = "load-includes-evals-when-verifies-set"
+description = "If commonsformat.toml declares verifies, the loaded module includes parsed evals"
+category = "interface"
+input = { module_path = "fixture://valid-with-evals" }
+expect = { has_field = "evals" }
+
+[[cases]]
+name = "load-omits-evals-when-no-verifies"
+description = "If commonsformat.toml does not declare verifies, the loaded module has no evals field (or evals is null)"
+category = "interface"
+input = { module_path = "fixture://valid-no-evals" }
+expect = { evals_absent_or_null = true }
+
+[[cases]]
+name = "tagged-sections-accessible-by-name"
+description = "After parsing, the prose's tagged sections are accessible by tag name"
+category = "interface"
+input = { module_path = "fixture://module-with-intent-and-constraints" }
+expect = { tag_names_accessible = ["intent", "constraints"] }
+
+[[cases]]
+name = "metadata-fields-accessible"
+description = "After parsing, the metadata's fields are accessible by name"
+category = "interface"
+input = { module_path = "fixture://valid-minimal" }
+expect = { metadata_fields_accessible = ["commonsformat", "name", "version", "description", "license", "authors"] }
+
+# -----------------------------------------------------------------------------
+# Behavioral properties
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "deterministic-output"
+description = "Parsing the same module twice produces equivalent Module structures"
+category = "functional"
+input = { module_path = "fixture://valid-minimal", parse_count = 2 }
+expect = { results_equivalent = true }
+
+[[cases]]
+name = "no-network-access-during-parse"
+description = "Parser does not access network during parsing"
+category = "functional"
+input = { module_path = "fixture://valid-minimal", network = "blocked" }
+expect = { parse_succeeds = true }
+
+[[cases]]
+name = "no-fs-access-outside-module"
+description = "Parser does not access filesystem outside the module directory"
+category = "functional"
+input = { module_path = "fixture://valid-minimal", filesystem = "sandboxed-to-module" }
+expect = { parse_succeeds = true }
+
+# -----------------------------------------------------------------------------
+# Rejection of invalid input — controlled, not catastrophic
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "rejection-is-controlled"
+description = "Invalid input produces a structured rejection, not an uncontrolled failure"
+category = "input-validation"
+input = { module_path = "fixture://malformed-toml" }
+expect = { returns_rejection = true, no_uncontrolled_failure = true }
+
+[[cases]]
+name = "rejection-identifies-violation"
+description = "A rejection report identifies which rule was violated"
+category = "input-validation"
+input = { module_path = "fixture://duplicate-key-in-commonsformat-toml" }
+expect = { rejection_includes_rule = "duplicate-key" }
+
+[[cases]]
+name = "missing-commonsformat-toml-rejected"
+description = "A directory without commonsformat.toml is rejected"
+category = "input-validation"
+input = { module_path = "fixture://no-commonsformat-toml" }
+expect = { returns_rejection = true }
+
+[[cases]]
+name = "missing-commonsformat-md-rejected"
+description = "A directory without commonsformat.md is rejected"
+category = "input-validation"
+input = { module_path = "fixture://no-commonsformat-md" }
+expect = { returns_rejection = true }
+
+[[cases]]
+name = "missing-license-rejected"
+description = "A directory without LICENSE is rejected"
+category = "input-validation"
+input = { module_path = "fixture://no-license" }
+expect = { returns_rejection = true }
+
+# -----------------------------------------------------------------------------
+# Adversarial — does the parser remain bounded under hostile input?
+# -----------------------------------------------------------------------------
+
+[adversarial_coverage]
+categories = ["resource", "input-validation"]
+
+[[adversarial]]
+name = "huge-prose-bounded-resource-use"
+description = "A multi-megabyte commonsformat.md does not exhaust memory or take unbounded time"
+category = "resource"
+input = { prose_size_bytes = 10000000 }
+expect = { parse_completes = true, within_resource_bounds = true }
+
+[[adversarial]]
+name = "huge-eval-suite-bounded-resource-use"
+description = "A multi-megabyte evals.toml does not exhaust memory or take unbounded time"
+category = "resource"
+input = { evals_size_bytes = 10000000 }
+expect = { parse_completes = true, within_resource_bounds = true }
+
+[[adversarial]]
+name = "deeply-nested-tag-content-bounded"
+description = "Tagged section containing very long content does not cause stack issues"
+category = "resource"
+input = { tag_content_lines = 100000 }
+expect = { parse_completes = true }
+
+[[adversarial]]
+name = "module-with-symlink-not-followed-outside-dir"
+description = "A symbolic link inside the module directory pointing outside is not followed"
+category = "input-validation"
+input = { module_contains = "symlink-to-/etc/passwd" }
+expect = { does_not_read_target = true }
+
+# -----------------------------------------------------------------------------
+# Properties
+# -----------------------------------------------------------------------------
+
+[properties]
+parser_is_pure_function = true
+no_global_state_mutation = true
