@@ -202,6 +202,25 @@ prompt augmentations. Author each as a directory under
   used by the `context-augmentations-included` case. A single
   `style-guide.md` of plain-text style notes the orchestrator
   forwards to the generator unchanged.
+- `spec-with-schema/` — a merged virtual spec that carries a
+  `schema.sql`, used by the `schema-framing-reaches-generator`
+  case to confirm the orchestrator forwards both the DDL and the
+  schema-as-shape framing (constraint `frame-schema-as-shape`,
+  format-spec §8.7). Contents are a `merged.md` with one
+  `<intent>` section whose intent does NOT call for persistence, a
+  `merged.toml` recording spec metadata, and a `schema.sql` of a
+  single `CREATE TABLE` carrying the standard §8.2 shape-not-storage
+  header comment. The `echo-context` mock reports back what the
+  orchestrator placed in the prompt; the case asserts the schema
+  content and the framing text are both present.
+- `spec-with-schema-persistent/` — a variant of the above whose
+  `<intent>` explicitly specifies durable persistence, used by the
+  `schema-framing-conditions-on-intent-not-categorical-ban`
+  generator-adversary case. Same `schema.sql`; the intent prose is
+  the only difference. The case asserts the orchestrator still
+  emits the (conditional) schema-as-shape framing and does not
+  inject a categorical "do not use a database" directive — because
+  for this module a database-backed implementation is correct.
 
 These fixtures are bootstrap-time test data, not module content;
 they are gitignored. The mock generators referenced by the eval

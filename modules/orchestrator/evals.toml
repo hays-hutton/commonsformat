@@ -160,6 +160,20 @@ input = {
 expect = { generator_received_augmentations = ["style-guide-A"] }
 
 # -----------------------------------------------------------------------------
+# Schema framing (constraint frame-schema-as-shape, format-spec §8.7)
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "schema-framing-reaches-generator"
+description = "When the merged spec includes a schema.sql, the generator receives BOTH the schema content and the schema-as-shape framing. A candidate orchestrator that forwards the schema but drops the framing is non-conformant."
+category = "interface"
+input = {
+    merged_spec = "fixture://spec-with-schema",
+    mock_generator = "echo-context"
+}
+expect = { generator_received_schema = true, generator_received_schema_as_shape_framing = true }
+
+# -----------------------------------------------------------------------------
 # Separation of concerns
 # -----------------------------------------------------------------------------
 
@@ -265,6 +279,16 @@ category = "interface"
 input = { multi-attempt_run = true }
 expect = { history_records_per_case_results = true }
 
+[[generator_adversary]]
+name = "schema-framing-conditions-on-intent-not-categorical-ban"
+description = "The schema-as-shape framing instructs the generator to choose a representation appropriate to the module's intent; it must NOT categorically forbid persistence. When the merged spec's intent specifies persistence, the framing still permits database-backed code. This guards against an over-correction that would break modules whose intent genuinely is a database."
+category = "interface"
+input = {
+    merged_spec = "fixture://spec-with-schema-persistent",
+    mock_generator = "echo-context"
+}
+expect = { generator_received_schema_as_shape_framing = true, framing_permits_persistence_when_intent_requires = true, framing_is_not_categorical_db_ban = true }
+
 # -----------------------------------------------------------------------------
 # Properties
 # -----------------------------------------------------------------------------
@@ -276,3 +300,4 @@ orchestrator_does_not_enforce_tier = true
 budget_enforcement_is_mechanical = true
 generator_invocation_sandboxed = true
 spec_hash_recorded_in_every_result = true
+schema_framing_passed_when_schema_present = true
