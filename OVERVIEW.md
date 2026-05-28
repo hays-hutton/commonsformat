@@ -38,6 +38,7 @@ my-module/
 ├── commonsformat.toml      # metadata + dependencies
 ├── commonsformat.md        # canonical prose with tagged sections
 ├── evals.toml         # the conformance contract
+├── schema.sql         # optional data shape (pinned SQLite-subset DDL)
 ├── LICENSE
 └── README.md          # optional
 ```

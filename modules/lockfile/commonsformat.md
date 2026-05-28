@@ -10,7 +10,7 @@ records content checksums for tamper detection, and captures
 verification results so that subsequent regenerations or audits can
 confirm the same contract was used.
 
-The lockfile structure is specified by format-spec §13. This module
+The lockfile structure is specified by format-spec §14. This module
 specifies the operations that produce and verify lockfiles.
 
 There are two operations:
@@ -35,7 +35,7 @@ A lockfile tool exposes two operations.
 - The deployment tier the consumer targeted
 
 And produces:
-- A lockfile structure conforming to format-spec §13
+- A lockfile structure conforming to format-spec §14
 
 **Verify** takes:
 - A lockfile structure
@@ -49,6 +49,26 @@ And produces:
 The lockfile tool does not fetch (that is the fetcher's job), does
 not resolve (that is the resolver's job), and does not generate
 implementations. It records and verifies.
+
+Typed signatures (using this module's `schema.sql` vocabulary):
+
+```
+generate(
+    root_module_name: TEXT,
+    root_spec_hash: TEXT,
+    resolved_deps: [locked_modules],
+    verification: [module_verification_results],
+    prose_review: [module_prose_review],
+    applied_packs: [module_applied_packs],
+    applied_overrides: [module_applied_overrides],
+    deployment_tier: TEXT
+) -> lockfiles
+
+verify(
+    lockfile: lockfiles,
+    fetched: [(spec_url: TEXT, resolved_commit_sha: TEXT, content: BLOB)]
+) -> [verify_results]
+```
 </intent>
 
 ## What the lockfile tool must do
@@ -63,7 +83,7 @@ implementations. It records and verifies.
   recorded, allowing later detection of tampered content
 - record-verification-axes: verification results (eval depth,
   generator diversity, runtime diversity, applied eval packs) are
-  recorded per format-spec §13
+  recorded per format-spec §14
 - detect-tampered-content: verification compares fetched content
   against recorded checksums; mismatches are reported
 - detect-pinned-commit-mismatch: if a tag has moved since the
@@ -87,12 +107,12 @@ implementations. It records and verifies.
   changed, the lockfile tool reports the change; updating the
   lockfile is an explicit operation, not a side effect.
 - Hiding override applications. Overrides applied during merging
-  are visible in the lockfile per format-spec §10.5.
+  are visible in the lockfile per format-spec §11.5.
 </avoid>
 
 ## Lockfile format
 
-The lockfile structure is fully specified in format-spec §13.
+The lockfile structure is fully specified in format-spec §14.
 Implementations of this module produce and verify lockfiles
 conforming to that specification.
 

@@ -40,13 +40,26 @@ which targets D1 or higher.
 <intent>
 A bootstrap parser is a function or component that takes a path to
 a module directory on disk and returns the logical contents
-specified in format-spec §9, sufficient to support reading the
+specified in format-spec §10, sufficient to support reading the
 production parser, runner, and resolver spec modules.
 
 The bootstrap parser handles a deliberately narrow subset of the
 format. It is not required to handle every construct the format
 permits — only those that appear in the spec modules it must read
 during bootstrap.
+
+Typed signature (using this module's `schema.sql` vocabulary):
+
+```
+parse_module(path: TEXT) -> modules | [parse_violations]
+```
+
+The bootstrap parser's `schema.sql` is a deliberate subset of
+`commonsformat-parser`'s. The bootstrap parser need only populate
+`modules`, `tagged_sections`, `named_constraints`, and `eval_cases`
+(plus `parse_violations` on rejection). Fields outside this subset
+(authors, dependencies, examples, properties, declared schemas)
+are the production parser's concern.
 </intent>
 
 ## What the bootstrap parser must handle
@@ -67,7 +80,7 @@ during bootstrap.
 - handle-utf8: input files in UTF-8 are accepted; non-UTF-8 input
   is rejected
 - produce-logical-contents: produces the metadata, prose,
-  constraints, evals, and path fields per format-spec §9
+  constraints, evals, and path fields per format-spec §10
 </constraints>
 
 ## What the bootstrap parser is NOT required to handle

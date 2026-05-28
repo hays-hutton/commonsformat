@@ -35,6 +35,25 @@ the format specification, the parser reports the violation and does
 not return a Module structure. The format of the violation report is
 the consumer's choice; the violations themselves are determined by
 the format.
+
+Typed signature (using this module's `schema.sql` vocabulary):
+
+```
+parse_module(path: TEXT) -> modules | [parse_violations]
+```
+
+A successful return populates `modules` plus the contributing rows
+across `module_authors`, `module_dependencies`, `tagged_sections`,
+`named_constraints`, `module_examples`, `eval_cases`,
+`eval_case_verifies`, `eval_properties`, `schema_tables`, and
+`schema_columns`. A failed return populates `parse_violations`
+rows.
+
+The schema is the canonical declaration of the parsed-module shape
+specified informally in format-spec §10. Other tools consuming a
+parsed module (resolver, eval-runner, verifier, lockfile tool) may
+mirror these shapes in their own schemas or accept the parser's
+output values directly, depending on language choices.
 </intent>
 
 ## What the parser must accept
@@ -93,7 +112,7 @@ the format.
 ## Module structure produced
 
 The Module structure produced by the parser contains the logical
-contents specified in format-spec §9 (Logical Module Structure):
+contents specified in format-spec §10 (Logical Module Structure):
 metadata, prose with extracted tagged sections, constraints,
 interface, avoid, threat_model, examples, evals (when verifies is
 declared), and path.

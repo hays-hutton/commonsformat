@@ -118,7 +118,7 @@ parser to read the production parser spec module, the consumer
 prompts the generator to produce a production parser. The
 production parser is iteratively verified against the merged eval
 suite of (format-spec + parser), restricted to cases the parser
-can interpret per format-spec §8.3 (cases whose input shape
+can interpret per format-spec §9.3 (cases whose input shape
 addresses parsing concerns; resolver/lockfile/verifier cases are
 skipped with a "category not supported" indication and surfaced
 to those tools' stages).
@@ -346,7 +346,7 @@ You are bootstrapping Commons Format. Follow this procedure exactly:
    Do the following:
      a. Prepare the module's fixtures, if any. Fixtures are
         bootstrap-time test data referenced by the module's evals
-        via `fixture://<name>` URIs (per format-spec §8.2.1).
+        via `fixture://<name>` URIs (per format-spec §9.2.1).
         They are gitignored — not committed to the spec repo —
         because some are sibling-module copies (drift hazard) and
         the rest are test data authored against the implementation

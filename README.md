@@ -75,6 +75,7 @@ my-module/
 ├── commonsformat.toml      # metadata + dependencies
 ├── commonsformat.md        # canonical prose with tagged sections
 ├── evals.toml              # the conformance contract
+├── schema.sql              # optional data shape (pinned SQLite-subset DDL)
 ├── LICENSE                 # MPL-2.0
 └── README.md               # optional, for repo browsers
 ```
@@ -90,7 +91,7 @@ cross-module `depends_on` references.
 
 ## Status
 
-Format version 0.1, repo tagged v0.1.3.
+Format version 0.2, repo tagged v0.1.3 (format-spec at v0.2.0).
 
 The format is intentionally minimal at this stage; extension
 happens through real use revealing what the format needs to

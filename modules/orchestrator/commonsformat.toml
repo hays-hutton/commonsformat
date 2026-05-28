@@ -1,6 +1,6 @@
-commonsformat = "0.1"
+commonsformat = "0.2"
 name = "commonsformat-orchestrator"
-version = "0.1.0"
+version = "0.1.1"
 description = """
 Orchestrates the generation-verification loop for Commons Format \
 implementations. Takes a merged spec, invokes a code generator, \
@@ -17,7 +17,7 @@ verifies = "./evals.toml"
 
 [[depends_on]]
 spec = "github.com/commonsformat/commonsformat-format"
-version = "^0.1.2"
+version = "^0.2.0"
 
 [[depends_on]]
 spec = "github.com/commonsformat/commonsformat-eval-runner"

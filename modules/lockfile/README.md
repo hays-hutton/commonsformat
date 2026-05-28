@@ -12,7 +12,7 @@ verification for Commons Format dependency trees.
 
 The lockfile records a dependency tree's resolved state and
 detects divergence on subsequent runs. The lockfile structure
-itself is specified by format §13; this module specifies the
+itself is specified by format §14; this module specifies the
 operations that produce and verify lockfiles.
 
 ## Runnability

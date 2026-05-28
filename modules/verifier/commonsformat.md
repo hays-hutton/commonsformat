@@ -15,8 +15,8 @@ The verifier does not parse, run evals, fetch, or generate. Those
 are the responsibilities of upstream tools. The verifier reads
 their outputs and decides yes/no per tier.
 
-The deployment tier definitions are in format-spec §11. The
-verification axes are in format-spec §12. The verifier implements
+The deployment tier definitions are in format-spec §12. The
+verification axes are in format-spec §13. The verifier implements
 the policy that combines them: which combinations of axis
 verification satisfy each tier's requirements.
 
@@ -43,12 +43,29 @@ And returns:
 The verifier is the policy authority. Other tools produce facts
 (parsed content, eval results, fetched checksums); the verifier
 decides whether those facts meet the tier's requirements.
+
+Typed signature (using this module's `schema.sql` vocabulary):
+
+```
+verify(
+    spec_hash: TEXT,
+    lockfile: lockfile_record,
+    eval_results: [eval_case_result],
+    declared_tier: TEXT
+) -> (verification_decisions, [unmet_requirements], [axis_evidence])
+```
+
+`lockfile_record` and `eval_case_result` are shapes produced by
+`commonsformat-lockfile` and `commonsformat-eval-runner` respectively;
+the verifier consumes those rows as evidence and emits its own
+`verification_decisions` row plus supporting `axis_evidence` and
+(on failure) `unmet_requirements` rows.
 </intent>
 
 ## Tier requirements
 
 The verifier enforces the requirements specified in format-spec
-§11 for each deployment tier. The summary below is for reference;
+§12 for each deployment tier. The summary below is for reference;
 the format spec is canonical.
 
 <intent>
@@ -78,7 +95,7 @@ not met" with the specific gaps enumerated.
 
 <constraints>
 - read-tier-requirements-from-format: requirements come from
-  format-spec §11; the verifier does not invent additional
+  format-spec §12; the verifier does not invent additional
   requirements or relax declared ones
 - check-each-axis: each verification axis (eval depth, generator
   diversity, runtime diversity) is evaluated against the tier's
@@ -103,7 +120,7 @@ not met" with the specific gaps enumerated.
 - Generate implementations. The harness does that.
 - Modify lockfiles. The lockfile tool generates them; the verifier
   reads them.
-- Add tier requirements not declared in format-spec §11. The
+- Add tier requirements not declared in format-spec §12. The
   verifier is policy enforcement, not policy authorship.
 - Pass verification when requirements are unmet, even partially.
   Production deployments depend on the verifier being strict.

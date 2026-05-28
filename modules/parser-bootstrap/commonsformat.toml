@@ -1,6 +1,6 @@
-commonsformat = "0.1"
+commonsformat = "0.2"
 name = "commonsformat-parser-bootstrap"
-version = "0.1.0"
+version = "0.1.1"
 description = """
 A minimal parser for Commons Format modules, sized for bootstrapping. \
 Reads enough of the format to load the production parser, runner, \
@@ -16,4 +16,4 @@ verifies = "./evals.toml"
 
 [[depends_on]]
 spec = "github.com/commonsformat/commonsformat-format"
-version = "^0.1.2"
+version = "^0.2.0"

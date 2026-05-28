@@ -1,6 +1,6 @@
-commonsformat = "0.1"
+commonsformat = "0.2"
 name = "commonsformat-eval-runner"
-version = "0.1.1"
+version = "0.1.2"
 description = """
 A runner for Commons Format eval suites. Takes a parsed eval suite and an \
 implementation under test, executes each case against the implementation, \
@@ -14,7 +14,7 @@ verifies = "./evals.toml"
 
 [[depends_on]]
 spec = "github.com/commonsformat/commonsformat-format"
-version = "^0.1.2"
+version = "^0.2.0"
 
 [[depends_on]]
 spec = "github.com/commonsformat/commonsformat-parser"

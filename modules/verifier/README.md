@@ -13,7 +13,7 @@ Commons Format implementations.
 The verifier is the policy gate. It composes the outputs of the
 parser, eval runner, fetcher, and lockfile tool, and decides
 whether the consumer's declared deployment tier is met. Tier
-requirements come from format-spec §11; the verifier enforces
+requirements come from format-spec §12; the verifier enforces
 them.
 
 This is the most security-critical tool in the chain. Multi-

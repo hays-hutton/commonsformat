@@ -40,6 +40,20 @@ And returns a results structure containing, for each case attempted:
 The runner's contract is to faithfully execute each case as
 specified and to report results truthfully. The runner does not
 pass-or-fail at its own discretion; it reports what happened.
+
+Typed signature (using this module's `schema.sql` vocabulary):
+
+```
+run_suite(
+    suite: [parsed_eval_case],
+    implementation: Callable,
+    config: (selected_cases: [TEXT], stop_on_first_fail: BOOLEAN) | null
+) -> (eval_runs, [eval_case_results], eval_run_summary)
+```
+
+`parsed_eval_case` is the eval-case shape produced by the parser
+(`commonsformat-parser.eval_cases`); the runner consumes those rows
+as input and emits its own `eval_case_results` rows as output.
 </intent>
 
 ## Case execution
@@ -62,7 +76,7 @@ category has a conventional execution model.
 
 ## Categories and their execution models
 
-Category execution semantics are defined by format-spec §8.3. The
+Category execution semantics are defined by format-spec §9.3. The
 runner implements those semantics. The format is canonical; the
 runner conforms to it.
 

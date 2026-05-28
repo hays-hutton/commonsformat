@@ -1,6 +1,6 @@
 commonsformat_evals = "0.1"
 target = "commonsformat-format"
-target_version = "^0.1.0"
+target_version = "^0.2.0"
 
 # =============================================================================
 # Functional cases — does an implementation correctly parse and process Open
@@ -682,6 +682,126 @@ input = {
 }
 expect = { rejects = true, error_includes = "checksum mismatch" }
 verifies = ["lockfile-verification"]
+
+# -----------------------------------------------------------------------------
+# Schema (§8) — optional data shape declarations
+# -----------------------------------------------------------------------------
+
+[[cases]]
+name = "schema-omitted-module-parses"
+description = "A module without a schema.sql parses successfully and is conformant"
+category = "interface"
+input = { module_path = "fixture://module-no-schema" }
+expect = { loaded = true, has_field = "schema", schema_present = false }
+verifies = ["schema-optional"]
+
+[[cases]]
+name = "schema-subset-accepts-create-table"
+description = "Schema with allowed CREATE TABLE and pinned types parses"
+category = "functional"
+input = { source = """
+-- This DDL describes data shape, not storage.
+CREATE TABLE rows (id INTEGER NOT NULL PRIMARY KEY, label TEXT NOT NULL);
+""" }
+expect = { parsed = true, table_count = 1, columns_parsed = 2 }
+verifies = ["schema-subset-strict"]
+
+[[cases]]
+name = "schema-subset-rejects-create-view"
+description = "CREATE VIEW is outside the subset and rejected"
+category = "input-validation"
+input = { source = """
+-- This DDL describes data shape, not storage.
+CREATE TABLE t (id INTEGER NOT NULL PRIMARY KEY);
+CREATE VIEW v AS SELECT id FROM t;
+""" }
+expect = { rejects = true, error_includes = "CREATE VIEW" }
+verifies = ["schema-subset-strict"]
+
+[[cases]]
+name = "schema-subset-rejects-vendor-type"
+description = "A type outside the pinned set (e.g., VARCHAR) is rejected"
+category = "input-validation"
+input = { source = """
+-- This DDL describes data shape, not storage.
+CREATE TABLE t (name VARCHAR(255) NOT NULL);
+""" }
+expect = { rejects = true, error_includes = "type" }
+verifies = ["schema-subset-strict"]
+
+[[cases]]
+name = "schema-subset-rejects-if-not-exists"
+description = "IF NOT EXISTS is outside the subset and rejected"
+category = "input-validation"
+input = { source = """
+-- This DDL describes data shape, not storage.
+CREATE TABLE IF NOT EXISTS t (id INTEGER NOT NULL PRIMARY KEY);
+""" }
+expect = { rejects = true }
+verifies = ["schema-subset-strict"]
+
+[[cases]]
+name = "schema-header-comment-present"
+description = "A schema beginning with the §8.2 disclaimer comment parses without warning"
+category = "interface"
+input = { source = """
+-- This DDL describes data shape, not storage. Runtime representation
+-- is implementation-defined.
+CREATE TABLE t (id INTEGER NOT NULL PRIMARY KEY);
+""" }
+expect = { parsed = true, header_comment_detected = true, warnings = [] }
+verifies = ["schema-header-comment"]
+
+[[cases]]
+name = "schema-header-comment-missing-warns"
+description = "A schema without the §8.2 disclaimer parses but emits a warning"
+category = "interface"
+input = { source = "CREATE TABLE t (id INTEGER NOT NULL PRIMARY KEY);" }
+expect = { parsed = true, header_comment_detected = false, has_warning = "schema-header-comment" }
+verifies = ["schema-header-comment"]
+
+[[cases]]
+name = "schema-fk-within-module-accepted"
+description = "A FOREIGN KEY referencing a table defined in the same schema.sql parses"
+category = "functional"
+input = { source = """
+-- This DDL describes data shape, not storage.
+CREATE TABLE parents (id INTEGER NOT NULL PRIMARY KEY);
+CREATE TABLE children (id INTEGER NOT NULL PRIMARY KEY, parent_id INTEGER NOT NULL, FOREIGN KEY (parent_id) REFERENCES parents (id));
+""" }
+expect = { parsed = true, foreign_keys_resolved = 1 }
+verifies = ["schema-no-cross-module-fk"]
+
+[[cases]]
+name = "schema-fk-to-unknown-table-rejected"
+description = "A FOREIGN KEY referencing a table not defined in this schema.sql is rejected"
+category = "input-validation"
+input = { source = """
+-- This DDL describes data shape, not storage.
+CREATE TABLE children (id INTEGER NOT NULL PRIMARY KEY, parent_id INTEGER NOT NULL, FOREIGN KEY (parent_id) REFERENCES external_parents (id));
+""" }
+expect = { rejects = true, error_includes = "external_parents" }
+verifies = ["schema-no-cross-module-fk"]
+
+[[cases]]
+name = "schema-non-merge-during-resolve"
+description = "Two modules' schema.sql files are not merged by the resolver"
+category = "functional"
+input = { root_module = "fixture://module-with-schema-and-dep-with-schema" }
+expect = {
+    merged_spec_present = true,
+    root_schema_tables_only_from_root = true,
+    dep_schema_tables_only_from_dep = true
+}
+verifies = ["schema-non-merge"]
+
+[[cases]]
+name = "schema-interface-references-table-name"
+description = "Interface section referencing a table name defined in the same schema parses"
+category = "interface"
+input = { module_path = "fixture://module-with-schema-and-typed-interface" }
+expect = { loaded = true, interface_table_references = 1 }
+verifies = ["schema-interface-vocabulary"]
 
 # Note: tier enforcement is verified by the future commonsformat-verifier
 # module, not by parsers, runners, or resolvers. Tier-enforcement

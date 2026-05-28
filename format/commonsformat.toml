@@ -1,6 +1,6 @@
-commonsformat = "0.1"
+commonsformat = "0.2"
 name = "commonsformat-format"
-version = "0.1.7"
+version = "0.2.1"
 description = """
 The Commons Format format itself, specified as a Commons Format module. Defines how \
 modules are structured, how machine-readable files are encoded, how prose and \

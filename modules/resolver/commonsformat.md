@@ -41,6 +41,21 @@ The resolver is implementation-language-agnostic. The structure of
 the merged virtual spec and the resolution error is defined by the
 format; how a particular implementation represents them is the
 consumer's choice.
+
+Typed signature (using this module's `schema.sql` vocabulary):
+
+```
+resolve(
+    root: TEXT,
+    lookup: (spec_url: TEXT, version_constraint: TEXT, commit: TEXT) -> Module
+) -> merged_specs | [resolution_errors]
+```
+
+A successful return populates `merged_specs` along with the
+contributing rows in `merged_constraints`, `merged_examples`,
+`merged_eval_cases`, `merged_properties`, and `applied_overrides`.
+A failed return populates `resolution_errors` rows and does not
+populate `merged_specs`.
 </intent>
 
 ## What the resolver does
@@ -79,7 +94,7 @@ consumer's choice.
 
 ## Merge contributions
 
-The merge algorithm is specified by format-spec §10.4. The
+The merge algorithm is specified by format-spec §11.4. The
 resolver implements that algorithm; the format is canonical.
 
 The resolver-specific concerns — how conflicts are reported, how

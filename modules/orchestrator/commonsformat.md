@@ -30,7 +30,7 @@ candidate that has been tested and refined to conformance.
 An orchestrator is a function or component that takes:
 
 - A merged virtual spec (produced by a resolver applying the merge
-  algorithm per format-spec §10.4)
+  algorithm per format-spec §11.4)
 - An orchestration configuration including:
   - Target language identifier
   - Generator selection (which model, service, or process to invoke)
@@ -80,6 +80,12 @@ And produces one of:
   passes the eval suite" is a workflow result, not a deployment-
   tier verification; the verifier reads orchestrator output along
   with lockfile state to gate deployment
+- frame-schema-as-shape: when the merged spec includes a
+  `schema.sql` (format-spec §8), the orchestrator's prompt
+  explicitly instructs the generator to read the DDL as data shape
+  rather than storage commitment, and to choose runtime
+  representation appropriate to the target language and the
+  module's intent
 </constraints>
 
 ## What the orchestrator must NOT do
@@ -101,10 +107,39 @@ And produces one of:
   not a hang.
 </avoid>
 
+## Schema framing in the prompt
+
+<intent>
+When the merged spec includes a `schema.sql` (format-spec §8), the
+orchestrator's standard prompt MUST include framing that primes the
+generator to read DDL as shape, not storage. Text equivalent to the
+following appears in the prompt:
+
+> The module's `schema.sql` (if present) describes data shape, not
+> storage. Choose a runtime representation appropriate to the target
+> language and the module's intent; do not produce database-backed
+> code unless the intent specifies persistence.
+
+The orchestrator is one of three converging mitigations against the
+file-shape prior that would otherwise push generators toward
+database-backed implementations of every schema-bearing module
+(format-spec §8.7). The other two — the in-file header comment and
+the format-spec's own schema-as-shape section — sit in the
+generator's context whether or not the orchestrator's prompt is
+used. Independent generators consuming the spec without an
+orchestrator wrapper see the in-file disclaimer; the orchestrator's
+framing tightens the prior further when this module is in the
+loop.
+
+The exact wording is the consumer's choice; the constraint
+`frame-schema-as-shape` requires that the semantics be conveyed,
+not that the wording match verbatim.
+</intent>
+
 ## Multi-generator conformance
 
 <intent>
-The verification axis "generator diversity" (format-spec §12.2)
+The verification axis "generator diversity" (format-spec §13.2)
 requires that the same merged spec produce conformant
 implementations across multiple generators. This is achieved by:
 
@@ -112,7 +147,7 @@ implementations across multiple generators. This is achieved by:
    produces either a verified candidate or a budget-exhausted
    result.
 2. Recording each generator's outcome in the lockfile (format-spec
-   §13).
+   §14).
 
 The orchestrator itself sees only one generator at a time. Multi-
 generator coordination happens at a higher orchestration layer

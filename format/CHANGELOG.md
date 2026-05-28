@@ -1,5 +1,133 @@
 # Changelog
 
+## 0.2.1 — 2026-05-28
+
+Eval suite expansion to verify the new §8 schema constraints, plus
+a coordinated retrofit of seven canonical modules so v0.2 ships
+with worked examples rather than aspirational prose. Format-spec
+content (§1–§18) is unchanged from 0.2.0; this is an evals-only
+patch release of the format-spec module.
+
+**Eleven new cases in `evals.toml`** under the existing
+`[[cases]]` array, verifying `schema-optional`,
+`schema-subset-strict` (four cases: positive, CREATE VIEW
+rejection, vendor type rejection, IF NOT EXISTS rejection),
+`schema-header-comment` (two: present, missing-warns),
+`schema-no-cross-module-fk` (two: within-module FK, external FK
+rejected), `schema-non-merge`, and `schema-interface-vocabulary`.
+Fixtures referenced by these cases (`module-no-schema`,
+`module-with-schema-and-dep-with-schema`, etc.) are follow-up;
+runners that don't yet have the fixtures will report the cases as
+skipped per §9.3.
+
+**Coordinated retrofit (separate module releases).** Seven
+canonical modules now ship a `schema.sql` and an updated
+`<interface>` section using their own schema's vocabulary:
+
+- `commonsformat-parser` 0.1.1 → 0.1.2 (canonical parsed-module shape)
+- `commonsformat-parser-bootstrap` 0.1.0 → 0.1.1 (subset of parser's shape)
+- `commonsformat-lockfile` 0.1.0 → 0.1.1 (lockfile content as relational shape)
+- `commonsformat-resolver` 0.1.2 → 0.1.3 (dependency graph, merged spec)
+- `commonsformat-eval-runner` 0.1.1 → 0.1.2 (run results)
+- `commonsformat-fetcher` 0.1.1 → 0.1.2 (fetch results + optional cache)
+- `commonsformat-verifier` 0.1.1 → 0.1.2 (decision + evidence shapes)
+
+Each retrofitted module's typed interface signature uses table
+names from its own `schema.sql` for the things it produces, and
+DDL primitive types for arguments and other return shapes. Schemas
+do not cross module boundaries (§8.3); modules consuming
+parsed-module values mirror the relevant shape locally rather than
+reaching into a dependency's schema.
+
+The `commonsformat-orchestrator` and `commonsformat-bootstrap` modules
+were not retrofitted: the orchestrator's runtime state is
+transient and doesn't have a natural relational shape, and
+bootstrap is a procedural orchestration spec with no shaped data.
+
+## 0.2.0 — 2026-05-28
+
+Format version bumps from 0.1 to 0.2. Backward-compatible addition:
+the optional `schema.sql` file. Modules declaring `commonsformat =
+"0.1"` remain conformant under a 0.2 implementation; they simply
+ship no schema.
+
+**New §8: Data Shape: `schema.sql`.** A module may optionally
+declare the shape of data it produces, consumes, or reasons about
+as pinned-SQLite-subset DDL. The DDL is a shape commitment, not a
+storage commitment — a `CREATE TABLE` does not imply the module
+uses a database at runtime. Runtime representation is the
+generator's choice. The intuition is Brooks': giving the generator
+a precise relational vocabulary tightens generation more than
+prose alone can.
+
+**Pinned subset (§8.1).** Statements `CREATE TABLE`, `CREATE
+INDEX`. Types `INTEGER`, `REAL`, `TEXT`, `BLOB`, `TIMESTAMP`,
+`BOOLEAN`. Constraints `PRIMARY KEY`, `FOREIGN KEY` (within-module
+only), `NOT NULL`, `UNIQUE`, `CHECK`, column defaults. Single-line
+`--` comments. Anything else is rejected.
+
+**Required header comment (§8.2).** Each `schema.sql` begins with
+a disclaimer that the DDL is shape, not storage. The text exists
+as a defense against the file-shape prior that pushes generators
+toward database-backed runtimes.
+
+**Schemas do not merge (§8.3).** Each module owns its tables.
+`FOREIGN KEY` must reference a table in the same file; cross-module
+foreign keys are rejected. Cross-module relationships are expressed
+behaviorally (in `<constraints>` prose, in eval cases) rather than
+structurally. Database-per-service discipline, applied to specs.
+
+**Interface vocabulary reuse (§8.4).** When `schema.sql` is
+present, the `<interface>` section may reference DDL types and
+table names from the same module directly (e.g., `status(key: TEXT)
+-> buckets`).
+
+**Structural constraints migrate into DDL (§8.5).** Items
+expressible as `NOT NULL`/`UNIQUE`/`CHECK`/`FOREIGN
+KEY`/`PRIMARY KEY` belong in `schema.sql`. The `<constraints>`
+tagged section retains things DDL cannot express: rate-of-change
+rules, multi-row invariants, fairness, timing, ordering.
+
+**Logical schema (§8.6).** A parsed module that shipped
+`schema.sql` adds a logical `schema` entry to its parsed contents,
+alongside metadata, prose, evals, etc.
+
+**Generator framing (§8.7).** Three converging mitigations defend
+against the storage-prior leak: the in-file header comment, this
+format-spec section, and a corresponding update to
+`commonsformat-orchestrator`'s standard prompt. Empirical
+validation was run during the design pass (three Claude
+general-purpose agents producing Python implementations of parser,
+lockfile, and resolver specs each handed a `schema.sql` — all
+three produced in-memory dataclasses with zero database imports
+across 1,584 lines).
+
+**Section renumbering.** Inserting §8 shifted subsequent sections
+by one: old §8 → §9, old §9 → §10, …, old §17 → §18. Cross-module
+references that named a section by number have been updated to
+match. Modules that referenced sections by name (e.g., "the merge
+algorithm") were unaffected.
+
+**Six new conformance constraints (§15.1):** `schema-optional`,
+`schema-subset-strict`, `schema-header-comment`,
+`schema-no-cross-module-fk`, `schema-non-merge`,
+`schema-interface-vocabulary`. Eval cases verifying these
+constraints are a follow-up; the constraints land as warnings
+until cases are written, per §9.7.
+
+**Rejected alternatives.** JSON Schema (weaker generative power
+than DDL once interface signatures reuse the same vocabulary;
+revisit only if a real module surfaces a case DDL can't carry).
+TypeScript type literals (declaring TS as the lingua franca is a
+statement; per-language compilation overhead). A CF-native DSL
+(less generator training signal; format becomes a type-system
+designer). `CREATE SHAPE` keyword (kills the storage prior harder
+but breaks `sqlite3` portability; held in reserve as a mitigation
+escalation if generation in production shows the prior leaking
+through the chosen mitigations).
+
+This is a minor version bump under §18's SemVer-shaped scheme.
+
 ## 0.1.7 — 2026-05-06
 
 Cleanup pass on the eval suite during the Stage 4 (resolver,

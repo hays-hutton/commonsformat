@@ -38,9 +38,21 @@ And returns:
 - A fetch error describing why the fetch failed
 
 The returned module content is the raw bytes of `commonsformat.toml`,
-`commonsformat.md`, `evals.toml`, `LICENSE`, and any `references/` files
-present at the specified path. The fetcher does not interpret
-these bytes — that is the parser's concern.
+`commonsformat.md`, `evals.toml`, `schema.sql` (if present), `LICENSE`,
+and any `references/` files present at the specified path. The
+fetcher does not interpret these bytes — that is the parser's
+concern.
+
+Typed signature (using this module's `schema.sql` vocabulary):
+
+```
+fetch(spec_url: TEXT, reference: TEXT) -> (fetch_results, [fetched_files]) | fetch_errors
+```
+
+Implementations may also populate `cache_entries` as a local cache
+of previously fetched content; reusing a cached entry on a
+subsequent fetch with the same `(spec_url, resolved_commit_sha)`
+satisfies the `offline-with-cache` constraint.
 </intent>
 
 ## What the fetcher must do

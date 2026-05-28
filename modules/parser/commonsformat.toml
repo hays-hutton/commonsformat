@@ -1,6 +1,6 @@
-commonsformat = "0.1"
+commonsformat = "0.2"
 name = "commonsformat-parser"
-version = "0.1.1"
+version = "0.1.2"
 description = """
 A parser for Commons Format modules. Reads a module directory from disk and \
 produces a structured representation of its contents. Verifies that the \
@@ -14,4 +14,4 @@ verifies = "./evals.toml"
 
 [[depends_on]]
 spec = "github.com/commonsformat/commonsformat-format"
-version = "^0.1.2"
+version = "^0.2.0"

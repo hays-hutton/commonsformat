@@ -1,6 +1,6 @@
 # Commons Format Format
 
-**Version 0.1.6**
+**Version 0.2.1**
 
 This document is itself a Commons Format module. It specifies the format that
 governs how Commons Format modules are written, parsed, resolved, merged, and
@@ -55,8 +55,8 @@ expose a callable interface.
   tools must agree on what conformance means; punts are the source
   of silent divergence.
 - Inventing machinery (registries, package managers, central
-  authorities) before real use shows what's needed. v0.1 is
-  deliberately minimal.
+  authorities) before real use shows what's needed. The format is
+  deliberately minimal at this stage.
 - Optimization for human ergonomics at the cost of
   self-bootstrapping reliability. The format is consumed by code
   generators reading prose; clarity and unambiguity for that
@@ -90,7 +90,7 @@ embedding the planted vulnerability.
 The format's mitigation is structural: imported `commonsformat.md` files
 are untrusted prose fed to a generator and must be reviewed by the
 consumer before generation. Deployment tiers D2 and higher require
-this review to be recorded in the lockfile per §13.
+this review to be recorded in the lockfile per §14.
 
 Consumers SHOULD treat dependency prose with the same care they
 would apply to any code dependency: read it, evaluate it for
@@ -113,10 +113,12 @@ mechanisms; consumers operate them.
 
 The remaining sections of this document specify the format in
 detail. Sections 1–7 cover module structure, encoding, file
-formats, and metadata. Sections 8–10 cover the verification suite
-and composition. Sections 11–13 cover deployment tiers, verification
-axes, and lockfiles. Sections 14–17 cover conformance, the broader
-threat model, the bootstrap procedure, and format versioning.
+formats, prose, and metadata. Section 8 specifies the optional
+data shape declaration. Sections 9–11 cover the verification suite,
+logical module structure, and composition. Sections 12–14 cover
+deployment tiers, verification axes, and lockfiles. Sections 15–18
+cover conformance, the broader threat model, the bootstrap
+procedure, and format versioning.
 
 ---
 
@@ -157,6 +159,8 @@ An Commons Format module is a directory containing the following files:
 - `commonsformat.md` — canonical prose. Required.
 - `evals.toml` — verification suite. Required for any module claiming
   D1 deployment tier or higher.
+- `schema.sql` — optional data shape declaration in pinned
+  SQLite-subset DDL (§8). Modules with no shaped data omit this file.
 - `LICENSE` — license file. Required.
 - `README.md` — optional, for repository browsers.
 - `CHANGELOG.md` — optional but recommended.
@@ -334,7 +338,7 @@ headers, which append).
 
 Implementations reject input that violates any rule in §4.1–§4.10.
 Error messages should include line and column position. The eval
-suite (§14) covers required rejection cases.
+suite (§15) covers required rejection cases.
 
 ## 5. Markdown Subset
 
@@ -519,13 +523,13 @@ delimiter ambiguity between frontmatter fences and horizontal rules.
 The `commonsformat.toml` file describes the module. Required fields:
 
 - `commonsformat` — the format version this module targets, as a string
-  (e.g., `"0.1"`). Implementations reject modules whose declared
+  (e.g., `"0.2"`). Implementations reject modules whose declared
   version is incompatible with the implementation's supported
   version range.
 - `name` — module name. Lower-case ASCII letters, digits, and
   hyphens. Must not begin or end with a hyphen. The name is unique
   within a single repository but is not globally unique; the module's
-  global identity is its Git-rooted dependency path (§10).
+  global identity is its Git-rooted dependency path (§11).
 - `version` — the module version as a SemVer-shaped string of the
   form `MAJOR.MINOR.PATCH`, where each component is a non-negative
   integer with no leading zeros (except `0` itself). Pre-release and
@@ -547,7 +551,7 @@ Optional fields:
 - `repository` — URL of the module's source repository, typically
   the Git repository.
 - `keywords` — array of strings for indexing.
-- `depends_on` — array of dependency declarations. See §10.
+- `depends_on` — array of dependency declarations. See §11.
 
 A module that declares no `depends_on` is a leaf module.
 Dependency-free modules can be bootstrapped without a resolver.
@@ -555,7 +559,7 @@ Dependency-free modules can be bootstrapped without a resolver.
 Example minimal `commonsformat.toml`:
 
 ```toml
-commonsformat = "0.1"
+commonsformat = "0.2"
 name = "rate-limiting"
 version = "1.2.0"
 description = "Token-bucket rate limiting with per-key isolation."
@@ -593,14 +597,194 @@ Prose that depends on shared cultural context to be understood will
 fail when consumed by generators that don't share that context.
 Spec authors should err toward explicitness.
 
-## 8. Verification Suite: `evals.toml`
+## 8. Data Shape: `schema.sql`
+
+A module MAY optionally include a file `schema.sql` that declares the
+shape of data the module produces, consumes, or reasons about. The
+file uses a pinned SQLite-subset DDL as a precise vocabulary for
+expressing that shape.
+
+The DDL is a **shape commitment, not a storage commitment**. A
+`CREATE TABLE` in `schema.sql` does NOT mean the module uses a
+database at runtime. Runtime representation — in-memory data
+structures, on-disk serialization, an actual SQL database, or
+anything else — is the generator's choice, made in light of the
+module's intent and the deployment tier. Modules with no shaped data
+omit the file entirely.
+
+The intuition is Brooks' ("show me your tables and I won't need your
+flowcharts"): a precise relational vocabulary for the data a module
+operates on tightens generation more than prose alone can. Schemas
+do not replace `<intent>`, `<constraints>`, or `evals`; they
+complement them by carrying the shape contract structurally.
+
+### 8.1 Pinned subset
+
+A conformant `schema.sql` uses only the constructs listed below.
+Anything else is rejected.
+
+**Statements**: `CREATE TABLE` and `CREATE INDEX` only. No
+`CREATE VIEW`, no `CREATE TRIGGER`, no procedural SQL, no `INSERT`,
+no `IF NOT EXISTS`, no schema-evolution constructs.
+
+**Types**: `INTEGER`, `REAL`, `TEXT`, `BLOB`, `TIMESTAMP`, `BOOLEAN`.
+No vendor extensions, no application-defined types, no SQLite type
+affinity sugar.
+
+**Column and table constraints**:
+
+- `PRIMARY KEY` (single- or multi-column)
+- `FOREIGN KEY` — the target table MUST be defined in the same
+  `schema.sql`. Cross-module foreign keys are rejected (§8.3).
+- `NOT NULL`
+- `UNIQUE` (single- or multi-column)
+- `CHECK` (expression over columns of the same row; arithmetic,
+  comparison, boolean operators, and `IN (...)` over literal lists)
+- Column defaults (literal values only)
+
+**Comments**: single-line `-- ...` to end of line. Multi-line
+`/* ... */` comments are not part of the subset.
+
+**Whitespace**: ASCII space, tab, LF, CRLF.
+
+The subset is intentionally narrow. Anything outside it is either
+syntactic sugar that complicates parsing, vendor-specific quirks
+that hurt portability, or expressive features (views, triggers,
+procedures) that imply behavior rather than shape.
+
+### 8.2 Header comment
+
+A conformant `schema.sql` begins with a header comment declaring
+the file's semantic role. The first non-blank content in the file
+is a comment block equivalent to:
+
+```sql
+-- This DDL describes data shape, not storage. Runtime representation
+-- is implementation-defined; choose what is appropriate to the target
+-- language and the module's intent. A table here does not imply a
+-- database; it is a vocabulary for declaring the shape of values the
+-- module produces, consumes, and reasons about.
+```
+
+The wording MAY be adapted (line wrapping, additional clarifying
+sentences) but the disclaimer MUST be present, MUST precede any
+DDL, and MUST clearly state that the file is shape, not storage.
+This header is part of the format's defense against the file-shape
+prior that pushes generators toward database-backed runtimes; see
+§8.7.
+
+### 8.3 Composition: schemas do not merge
+
+When module A declares `depends_on` (or `extends`) for module B, the
+resolver does NOT merge their `schema.sql` files. Each module owns
+its tables. The merged virtual spec carries both schemas in their
+respective module namespaces; consumers reading the merged spec
+reach a dependency's tables via qualified reference, never as a
+merged table.
+
+Foreign keys MUST reference a table defined in the same
+`schema.sql`. A `FOREIGN KEY` referencing a table from a dependency
+is rejected. Cross-module relationships are expressed behaviorally
+(in `<constraints>` prose, in eval cases that exercise the
+relationship) rather than structurally.
+
+This is database-per-service discipline applied to specs. The
+trade-off is deliberate: schema merging across modules would
+require the format to take positions on type-system questions
+(inheritance, nullable widening, structural compatibility) that it
+does not want to own. Evals fill the same role for cross-module
+compatibility without dragging in a type system.
+
+### 8.4 Interface vocabulary reuse
+
+When a module ships `schema.sql`, the `<interface>` tagged section
+in `commonsformat.md` MAY use the schema's vocabulary directly:
+
+- Argument and return types may use the DDL primitives (`TEXT`,
+  `INTEGER`, etc.).
+- Argument and return types may name a table defined in this
+  module's `schema.sql`, indicating a row of that table.
+
+For example, given a module whose `schema.sql` declares a `buckets`
+table:
+
+```
+<interface>
+acquire(key: TEXT, n: INTEGER) -> (allowed: BOOLEAN, retry_after_ms: INTEGER)
+status(key: TEXT) -> buckets    -- returns a row of the buckets table
+</interface>
+```
+
+Modules without a `schema.sql` use DDL primitives in interface
+signatures directly, without table-name references. The
+`<interface>` content remains prose; this is a convention for prose
+authoring, not a separate parsed form.
+
+### 8.5 Structural constraints in DDL
+
+Items that can be expressed structurally as DDL constraints
+(`NOT NULL`, `UNIQUE`, `CHECK`, `FOREIGN KEY`, `PRIMARY KEY`)
+belong in `schema.sql` rather than in the `<constraints>` tagged
+section. Structural invariants in DDL are enforceable per row at
+the data-shape layer; the same statements in prose are aspirational
+until an eval case exercises them.
+
+The `<constraints>` section retains items DDL cannot express:
+rate-of-change rules, multi-row invariants, fairness properties,
+timing properties, ordering invariants, and any constraint whose
+verification requires reasoning beyond a single row's column
+values.
+
+A module that ships `schema.sql` is encouraged to migrate
+structural constraints into the DDL. Modules that do not ship
+`schema.sql` leave their `<constraints>` sections unchanged.
+
+### 8.6 Logical schema
+
+After parsing, a module that ships `schema.sql` adds a logical
+**schema** entry to its parsed contents (§10):
+
+- The list of `CREATE TABLE` declarations, each with name, columns
+  (name, type, column constraints, default), table-level
+  constraints, and any associated `CREATE INDEX` declarations.
+- A flag recording whether the §8.2 header comment was detected.
+
+Concrete representation of the parsed schema is at the
+implementation's discretion. A parser may represent it as a list
+of structures, a hash map keyed on table name, a small AST —
+whichever matches the target language. What matters is that
+downstream tools can reach the logical contents.
+
+### 8.7 Generator framing
+
+Generators consuming a module that ships `schema.sql` MUST be
+primed to read the file as a shape declaration, not a storage
+commitment. Three converging mitigations apply:
+
+1. **The header comment in §8.2** is part of the file itself, so a
+   generator that reads `schema.sql` without other context still
+   sees the disclaimer in the file.
+2. **This section** documents the schema-as-shape semantics at the
+   format level, so generators reading the format-spec for context
+   absorb the framing.
+3. **The orchestrator module** (`commonsformat-orchestrator`) encodes
+   the framing in its standard prompt: "choose runtime representation
+   appropriate to the target language and the module's intent; do not
+   produce database-backed code unless the intent specifies persistence."
+
+The combination is designed to prevent the file-shape prior
+(`.sql` + `CREATE TABLE` = "use a database") from leaking into
+generated implementations of modules whose intent does not call for
+persistence.
+
+## 9. Verification Suite: `evals.toml`
 
 The `evals.toml` file defines the contract any conformant
 implementation must satisfy. Implementations are not conformant by
 virtue of being faithful to the prose; they are conformant by
 passing the eval suite.
 
-### 8.1 Top-level structure
+### 9.1 Top-level structure
 
 ```toml
 commonsformat_evals = "0.1"
@@ -629,9 +813,9 @@ Required fields:
 - `target` — name of the module these evals verify, matching
   `commonsformat.toml`'s `name`.
 - `target_version` — version range of the target these evals are
-  valid for, in the constraint syntax of §10.
+  valid for, in the constraint syntax of §11.
 
-### 8.2 Case structure
+### 9.2 Case structure
 
 Each `[[cases]]`, `[[adversarial]]`, and `[[generator_adversary]]`
 entry is a case with these fields:
@@ -647,16 +831,16 @@ entry is a case with these fields:
 - `severity` — optional, one of `info`, `warn`, `error`, `critical`.
   Default: `error`.
 - `verifies` — optional array of constraint names from the prose
-  (see §8.7).
+  (see §9.7).
 
 The `input` and `expect` tables contain values from the TOML subset.
 The semantics of input/expect — how `input` becomes a call into the
 implementation and how `expect` becomes assertions on its behavior —
-are defined by case `category` and specified in §8.3. These
+are defined by case `category` and specified in §9.3. These
 semantics are part of the format, not implementation choices, so
 that two conformant runners interpret the same case identically.
 
-#### 8.2.1 Fixture references
+#### 9.2.1 Fixture references
 
 Eval cases that require structured input larger than a TOML inline
 table — a module directory tree, a multi-file repository state, a
@@ -700,7 +884,7 @@ parameterized fixtures, or template substitution. Each fixture is a
 static set of files at a fixed path. Cases that need varied inputs
 either reference different fixtures or use inline values.
 
-### 8.3 Category execution semantics
+### 9.3 Category execution semantics
 
 The `category` field on each case determines how a runner translates
 the case's `input` and `expect` tables into actual invocations of
@@ -771,7 +955,7 @@ When a case's category is not in the list above, runners report the
 case as skipped with a "category not supported" indication. The
 case is neither passed nor failed; it is uncounted.
 
-### 8.4 Functional cases
+### 9.4 Functional cases
 
 The `[[cases]]` array contains functional verification: does the
 implementation produce correct outputs for valid inputs?
@@ -785,7 +969,7 @@ input = { limit = 5, window_seconds = 1, requests = 10, interval_ms = 100 }
 expect = { allowed = 5, rejected = 5 }
 ```
 
-### 8.5 Adversarial cases
+### 9.5 Adversarial cases
 
 The `[[adversarial]]` array contains cases that probe for known
 attack patterns. A module without adversarial coverage cannot be
@@ -808,7 +992,7 @@ the eval suite covers:
 categories = ["input-validation", "timing", "failure-mode"]
 ```
 
-### 8.6 Generator-adversary cases
+### 9.6 Generator-adversary cases
 
 The `[[generator_adversary]]` array contains cases designed to
 catch implementations that pass functional tests but contain
@@ -830,7 +1014,7 @@ adversary cases defend against the generator producing plausible-
 but-wrong code. Both are required for higher deployment tiers; the
 format separates them so tooling can report on each independently.
 
-### 8.7 Constraint-to-eval mapping
+### 9.7 Constraint-to-eval mapping
 
 Each `<constraints>` element in the prose contains an enumeration
 of named constraints, one per line, in the form `name: description`:
@@ -868,7 +1052,7 @@ unverified constraint. Tooling reports unverified constraints as
 warnings. Production deployments at D2 or higher require all
 declared constraints to be verified by at least one case.
 
-### 8.8 Properties
+### 9.8 Properties
 
 The `[properties]` table declares invariants that aren't easily
 expressed as input/output cases:
@@ -885,7 +1069,7 @@ Properties are advisory unless tooling verifies them through static
 analysis or runtime instrumentation. The format does not mandate
 property verification machinery.
 
-## 9. Logical Module Structure
+## 10. Logical Module Structure
 
 After parsing, a module has a logical structure consumed by
 downstream tools (resolvers, eval runners, generators, verifiers).
@@ -928,7 +1112,7 @@ A parsed module logically contains:
 - **evals** — the validated contents of `evals.toml`, if the module
   declares `verifies`. Evals contain `cases`, `adversarial`,
   `generator_adversary`, `adversarial_coverage`, and `properties`
-  per §8.
+  per §9.
 
 - **path** — the filesystem location the module was loaded from.
   Tools needing to resolve relative references (such as `verifies`
@@ -941,9 +1125,9 @@ structures, different field names, or different language-idiomatic
 forms; what matters for cross-tool composition is that the logical
 contents are reachable.
 
-## 10. Composition
+## 11. Composition
 
-### 10.1 Composition is spec merging
+### 11.1 Composition is spec merging
 
 Commons Format composition occurs at the spec layer. When module A
 declares a dependency on module B, the dependency resolver merges
@@ -961,7 +1145,7 @@ composition introduces: ABI compatibility, calling conventions,
 versioning skew between linked libraries. The format does not solve
 these problems; it makes them irrelevant by composing earlier.
 
-### 10.2 Dependency declarations
+### 11.2 Dependency declarations
 
 A module declares dependencies in `commonsformat.toml`:
 
@@ -990,7 +1174,7 @@ Required fields:
   - `ref` — Git ref name (branch, tag, or commit reference)
   - `commit` — exact Git commit SHA
 
-### 10.3 Version constraints
+### 11.3 Version constraints
 
 The `version` field uses a small constraint syntax:
 
@@ -1002,7 +1186,7 @@ The `version` field uses a small constraint syntax:
 
 The resolver selects the highest version satisfying the constraint.
 
-### 10.4 The merge algorithm
+### 11.4 The merge algorithm
 
 Given a root module R with dependencies D1, D2, ..., Dn, the
 resolver produces a merged virtual spec by:
@@ -1049,7 +1233,7 @@ resolver produces a merged virtual spec by:
 4. Reporting all conflicts. Generation does not proceed against a
    conflicted merged spec.
 
-### 10.5 Conflict resolution
+### 11.5 Conflict resolution
 
 When the merge produces a conflict, the depending module may
 declare an explicit override:
@@ -1075,7 +1259,7 @@ Overrides are visible in the merged virtual spec and recorded in the
 lockfile. Consumers auditing a module's contract can see exactly
 which dependency content was suppressed and why.
 
-### 10.6 Extension as a special case of merging
+### 11.6 Extension as a special case of merging
 
 A module that wishes to refine another module — adding constraints,
 tightening evals, providing more specific intent — uses
@@ -1098,14 +1282,14 @@ A module may extend at most one parent. Multiple parents would
 introduce diamond-conflict resolution complexity that this version
 of the format does not address.
 
-### 10.7 Eval packs
+### 11.7 Eval packs
 
 An eval pack is a module that contributes only adversarial or
 generator-adversary cases to a target module. The pack declares
 itself as a pack in `commonsformat.toml`:
 
 ```toml
-commonsformat = "0.1"
+commonsformat = "0.2"
 name = "rate-limiting-attack-pack-2026q2"
 version = "1.0.0"
 extends = "github.com/jane/specs/rate-limiting@^1.0.0"
@@ -1125,7 +1309,7 @@ The format does not specify pack discovery, signing, or trust
 scoring. Consumers choose which packs to apply; the lockfile records
 which packs were merged at verification time.
 
-## 11. Deployment Tiers
+## 12. Deployment Tiers
 
 A consumer's deployment context determines which verification a
 generated implementation must satisfy before deployment. The format
@@ -1149,7 +1333,7 @@ cases pass. Every constraint declared in the merged spec's
 Generator-adversary eval cases pass. The lockfile records at least
 two distinct `generator_id` values, each with a passing record for
 the full eval suite. Imported `commonsformat.md` files have a recorded
-review (see §13.1).
+review (see §14.1).
 
 **D3 — Critical Infrastructure.** D2 requirements. The lockfile
 records at least two distinct runtime identifiers, each with a
@@ -1162,7 +1346,7 @@ not declared by the spec author. A spec author ships whatever
 verification machinery they have; consumers verify to the tier their
 deployment requires.
 
-### 11.1 Guidance on independence
+### 12.1 Guidance on independence
 
 The format requires distinct `generator_id` values at D2 and
 distinct runtime identifiers at D3 — countable requirements a
@@ -1182,12 +1366,12 @@ A future format version may incorporate an independence registry
 or a signed attestation mechanism if the ecosystem develops one.
 This version does not.
 
-## 12. Verification Axes
+## 13. Verification Axes
 
 Three orthogonal verification axes contribute to confidence in an
 implementation:
 
-### 12.1 Eval depth
+### 13.1 Eval depth
 
 How thoroughly does the eval suite probe the implementation?
 
@@ -1201,7 +1385,7 @@ How thoroughly does the eval suite probe the implementation?
   cases. The artifact is stored in `references/formal/` of the
   module that produced the verification.
 
-### 12.2 Generator diversity
+### 13.2 Generator diversity
 
 How many independent generators have produced implementations that
 pass the eval suite?
@@ -1219,7 +1403,7 @@ pass the eval suite?
   generators from independent organizations. Defends against
   organizational-level compromise of a single provider.
 
-### 12.3 Runtime diversity
+### 13.3 Runtime diversity
 
 How many independent runtimes execute conformant implementations?
 
@@ -1235,7 +1419,7 @@ The lockfile records which axes have been verified for each module
 in the consumer's dependency tree. Tooling enforces deployment-tier
 requirements at deployment time.
 
-## 13. Lockfile
+## 14. Lockfile
 
 The lockfile pins the exact resolved state of a consumer's
 dependency tree. It is generated by tooling, not hand-edited.
@@ -1279,7 +1463,7 @@ re-fetch all dependencies at the recorded commits, recompute the
 merged virtual spec, and verify their implementation against the
 same contract.
 
-### 13.1 Prose review record
+### 14.1 Prose review record
 
 For deployment tiers D2 and higher, the lockfile records that the
 consumer reviewed the imported `commonsformat.md` files for adversarial
@@ -1308,7 +1492,7 @@ inspected the prose for adversarial content and accepts
 responsibility for that judgment. This is honest about what the
 format can and cannot verify automatically.
 
-## 14. Conformance and the Eval Suite
+## 15. Conformance and the Eval Suite
 
 This module's eval suite (`evals.toml`) defines what conformance to
 the Commons Format format means. An implementation of Commons Format tooling
@@ -1324,16 +1508,16 @@ The eval suite covers:
 - Module loading: required behavior when given module directories
   that conform or fail to conform to §2.
 - Dependency resolution: required behavior for the algorithm in
-  §10.4, including conflict detection and override application.
-- Lockfile generation: required structure and content for §13.
+  §11.4, including conflict detection and override application.
+- Lockfile generation: required structure and content for §14.
 
 Implementations are not conformant by passing some cases. They are
 conformant only by passing all cases in this module's eval suite.
 
-### 14.1 Named constraints
+### 15.1 Named constraints
 
 This module's eval cases reference named constraints via the
-`verifies` field. Per §8.7, those names must be declared in a
+`verifies` field. Per §9.7, those names must be declared in a
 `<constraints>` block. The constraints below are the verification
 contract this module's evals enforce. A conformant implementation
 satisfies each by passing the eval cases that verify it.
@@ -1367,15 +1551,21 @@ satisfies each by passing the eval cases that verify it.
 - module-version-rules: module versions are SemVer-shaped MAJOR.MINOR.PATCH with no pre-release or build suffixes
 - encoding-rules: files are UTF-8; non-UTF-8 input is rejected
 - version-constraints: version constraint syntax (exact, caret, tilde, range) selects highest matching version
-- merge-algorithm: dependency resolution produces a merged virtual spec per §10.4
+- merge-algorithm: dependency resolution produces a merged virtual spec per §11.4
 - merge-conflict-detection: conflicts in constraints, evals, properties, or examples are detected and reported
 - extends-semantics: extending modules inherit parent evals; extending content takes precedence on conflicts
 - eval-packs: packs contribute only to declared categories
-- lockfile-format: lockfiles record commit SHAs, checksums, and verification axes per §13
+- lockfile-format: lockfiles record commit SHAs, checksums, and verification axes per §14
 - lockfile-verification: lockfile checksums detect tampered content
+- schema-optional: a module without shaped data omits `schema.sql` and remains conformant
+- schema-subset-strict: `schema.sql` uses only the pinned subset specified in §8.1; constructs outside the subset are rejected
+- schema-header-comment: a conformant `schema.sql` begins with the §8.2 header comment disclaiming storage commitment
+- schema-no-cross-module-fk: a `FOREIGN KEY` in `schema.sql` referencing a table outside the same file is rejected
+- schema-non-merge: dependency resolution does not merge `schema.sql` files; each module's schema remains in its own namespace
+- schema-interface-vocabulary: when `schema.sql` is present, the `<interface>` section may reference DDL types and table names from the same module
 </constraints>
 
-## 15. Threat Model and Limits
+## 16. Threat Model and Limits
 
 The Commons Format format addresses shared-bytes vulnerability at the
 *application code layer*. By distributing intent and evals rather
@@ -1422,7 +1612,7 @@ The format is honest about what it does and does not do. Consumers
 deploying at D2 or D3 tiers should understand the residual threats
 and address them through other mechanisms.
 
-## 16. Bootstrap
+## 17. Bootstrap
 
 This module bootstraps a Commons Format implementation from itself with
 no dependencies.
@@ -1455,10 +1645,15 @@ generators produce divergent implementations per consumer. This is
 the security property of the format, applied to the format's own
 bootstrap.
 
-## 17. Versioning of This Format
+## 18. Versioning of This Format
 
-This document specifies Commons Format format version 0.1. The format
+This document specifies Commons Format format version 0.2. The format
 version is declared in every `commonsformat.toml`'s `commonsformat` field.
+
+Format version 0.2 is backward-compatible with 0.1: the addition of
+the optional `schema.sql` file (§8) is the sole feature change.
+Modules declaring `commonsformat = "0.1"` remain conformant under a
+0.2 implementation; they simply ship no `schema.sql`.
 
 Future format versions may add features, deprecate features, or
 change semantics. Implementations declare which format versions
@@ -1476,4 +1671,4 @@ format-spec module's maintainers with public review.
 
 ---
 
-End of Commons Format Format specification, version 0.1.
+End of Commons Format Format specification, version 0.2.
